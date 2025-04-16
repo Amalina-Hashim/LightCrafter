@@ -74,82 +74,47 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
   
   const initCamera = async () => {
     try {
-      logDebug("Initializing camera");
-      // Stop any existing stream
+      // Clean up any existing streams
       if (stream) {
-        logDebug("Stopping existing stream tracks");
-        stream.getTracks().forEach(track => {
-          track.stop();
-          logDebug(`Stopped track: ${track.kind}`);
-        });
+        stream.getTracks().forEach(track => track.stop());
       }
       
       // Reset camera state
       setIsCameraReady(false);
-      
-      const constraints = {
-        video: { 
-          facingMode: cameraFacing,
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        },
+
+      // Basic constraints - keep it simple
+      console.log("Requesting camera access...");
+      const mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: true,
         audio: cameraMode === 'video'
-      };
+      });
       
-      logDebug("Requesting media with constraints:", constraints);
-      
-      // Use a simpler approach - request video and audio together if needed
-      const newStream = await navigator.mediaDevices.getUserMedia(constraints);
-      logDebug("Media stream obtained:", newStream.getTracks().map(t => t.kind));
+      console.log("Camera access granted!");
       
       // Set the stream in state
-      setStream(newStream);
+      setStream(mediaStream);
       
-      // Set video element source
+      // Apply to video element
       if (videoRef.current) {
-        logDebug("Setting video source object");
-        videoRef.current.srcObject = newStream;
+        videoRef.current.srcObject = mediaStream;
         
-        // Use both event handlers for better browser compatibility
         videoRef.current.onloadedmetadata = () => {
-          logDebug("Video metadata loaded");
+          console.log("Video ready");
           setIsCameraReady(true);
-          
-          // Try to play the video immediately
-          videoRef.current?.play().then(() => {
-            logDebug("Video playback started");
-          }).catch(err => {
-            logDebug("Error starting video playback:", err);
-          });
+          videoRef.current?.play();
         };
-        
-        videoRef.current.oncanplay = () => {
-          logDebug("Video can play event");
-          setIsCameraReady(true);
-        };
-      } else {
-        logDebug("Warning: Video element reference is null");
       }
       
-      // Clean up old video
-      if (recordedVideoURL) {
-        URL.revokeObjectURL(recordedVideoURL);
-        setRecordedVideoURL(null);
-      }
-      
-      // Add a timeout fallback in case onloadedmetadata doesn't fire
+      // Fallback in case events don't fire
       setTimeout(() => {
-        if (!isCameraReady) {
-          logDebug("Fallback: Setting camera ready after timeout");
-          setIsCameraReady(true);
-        }
-      }, 2000);
+        setIsCameraReady(true);
+      }, 1000);
       
     } catch (error) {
-      logDebug("Camera initialization error:", error);
+      console.error("Camera error:", error);
       toast({
-        title: "Camera Access Error",
-        description: "Could not access your camera. Please check permissions and try restarting the app.",
+        title: "Camera Error",
+        description: "Could not access camera. Please check permissions.",
         variant: "destructive"
       });
     }
@@ -521,7 +486,7 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
                       // Just move shape to clicked position
                       const container = containerRef.current;
                       if (container && !isRecording && !countdown) {
-                        logDebug("Shape position updated via click");
+                        console.log("Shape position updated via click");
                         const rect = container.getBoundingClientRect();
                         const x = ((e.clientX - rect.left) / rect.width) * 100;
                         const y = ((e.clientY - rect.top) / rect.height) * 100;
@@ -533,7 +498,7 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
                   {!isRecording && !capturedImage && !recordedVideoURL && !countdown && (
                     <div className="absolute top-16 left-0 right-0 text-center animate-fade-in-out">
                       <span className="bg-black bg-opacity-50 text-white px-3 py-1 rounded-full text-sm">
-                        Drag to move shape
+                        Tap to move shape
                       </span>
                     </div>
                   )}
