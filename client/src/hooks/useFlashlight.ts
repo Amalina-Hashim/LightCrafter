@@ -2,6 +2,15 @@ import { useState, useEffect, useRef } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { LightMode } from '@/types';
 
+// Define custom types to fix TypeScript errors for torch constraints
+interface TorchCapability {
+  torch: boolean;
+}
+
+interface ExtendedTrackConstraints extends MediaTrackConstraintSet {
+  advanced?: TorchCapability[];
+}
+
 export default function useFlashlight() {
   const [hasFlashlight, setHasFlashlight] = useState(false);
   const [permissionDenied, setPermissionDenied] = useState(false);
@@ -16,7 +25,7 @@ export default function useFlashlight() {
   // Check if the device supports flashlight
   useEffect(() => {
     const checkFlashlightSupport = async () => {
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
         setHasFlashlight(true);
       } else {
         setHasFlashlight(false);
@@ -36,7 +45,7 @@ export default function useFlashlight() {
         tracks.forEach(track => track.stop());
       }
       
-      if (pulseIntervalRef.current) {
+      if (pulseIntervalRef.current !== null) {
         window.clearInterval(pulseIntervalRef.current);
       }
     };
@@ -53,14 +62,53 @@ export default function useFlashlight() {
       });
       
       const track = stream.getVideoTracks()[0];
+      if (!track) {
+        stopMediaTracks(stream);
+        return false;
+      }
+      
       videoTrackRef.current = track;
+      // Try to detect if torch is supported
       const capabilities = track.getCapabilities();
       
+      // iOS support detection is different, try a platform-specific approach
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+      
+      // Special handling for iOS
+      if (isIOS) {
+        try {
+          // On iOS, we'll try to set the torch directly
+          const constraints: ExtendedTrackConstraints = {
+            advanced: [{ torch: true } as TorchCapability]
+          };
+          
+          await track.applyConstraints(constraints as MediaTrackConstraints);
+          
+          // If we got here without errors, assume it worked for iOS
+          setMediaStream(stream);
+          mediaStreamRef.current = stream;
+          return true;
+        } catch (error) {
+          console.error('iOS torch error:', error);
+          stopMediaTracks(stream);
+          setHasFlashlight(false);
+          toast({
+            title: "Flashlight not available",
+            description: "Your device doesn't support torch control. Using screen light instead."
+          });
+          return false;
+        }
+      }
+      
+      // For non-iOS, use the standard capabilities check
       if (capabilities && 'torch' in capabilities) {
         try {
-          await track.applyConstraints({ 
-            advanced: [{ torch: true }] 
-          });
+          const constraints: ExtendedTrackConstraints = {
+            advanced: [{ torch: true } as TorchCapability]
+          };
+          
+          await track.applyConstraints(constraints as MediaTrackConstraints);
+          
           setMediaStream(stream);
           mediaStreamRef.current = stream;
           return true;
@@ -97,8 +145,13 @@ export default function useFlashlight() {
       try {
         const track = mediaStream.getVideoTracks()[0];
         if (track) {
-          track.applyConstraints({ advanced: [{ torch: false }] });
+          const constraints: ExtendedTrackConstraints = {
+            advanced: [{ torch: false } as TorchCapability]
+          };
+          
+          track.applyConstraints(constraints as MediaTrackConstraints);
         }
+        
         stopMediaTracks(mediaStream);
         setMediaStream(null);
         mediaStreamRef.current = null;
@@ -112,9 +165,11 @@ export default function useFlashlight() {
   const toggleTorch = async (state: boolean) => {
     if (videoTrackRef.current) {
       try {
-        await videoTrackRef.current.applyConstraints({
-          advanced: [{ torch: state }]
-        });
+        const constraints: ExtendedTrackConstraints = {
+          advanced: [{ torch: state } as TorchCapability]
+        };
+        
+        await videoTrackRef.current.applyConstraints(constraints as MediaTrackConstraints);
       } catch (error) {
         console.error('Error toggling torch:', error);
       }
@@ -130,7 +185,7 @@ export default function useFlashlight() {
     setIsPulsing(true);
     
     // Clear any existing interval
-    if (pulseIntervalRef.current) {
+    if (pulseIntervalRef.current !== null) {
       window.clearInterval(pulseIntervalRef.current);
     }
     
@@ -171,7 +226,7 @@ export default function useFlashlight() {
 
   const stopPulsingLight = () => {
     setIsPulsing(false);
-    if (pulseIntervalRef.current) {
+    if (pulseIntervalRef.current !== null) {
       window.clearInterval(pulseIntervalRef.current);
       pulseIntervalRef.current = null;
     }

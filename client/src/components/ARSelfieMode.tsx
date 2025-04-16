@@ -1,85 +1,81 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
-import { useContext } from 'react';
-import { LightContext } from '@/context/LightContext';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import html2canvas from 'html2canvas';
 import { useToast } from '@/hooks/use-toast';
-
-// Debug helper
-const DEBUG = true;
-const logDebug = (message: string, ...args: any[]) => {
-  if (DEBUG) {
-    console.log(`[ARSelfieMode] ${message}`, ...args);
-  }
-};
+import { LightMode, ShapeType, ColorTheme, ColorValues } from '@/types';
 
 interface ARSelfieModeProps {
   isOpen: boolean;
   onClose: () => void;
+  currentMode: LightMode;
+  currentShape: ShapeType;
+  currentColor: ColorTheme;
+  colorValues: ColorValues;
 }
 
 type CameraMode = 'photo' | 'video';
 type CameraFacing = 'user' | 'environment';
 
-export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
-  const { currentShape, currentColor, currentMode, colorValues } = useContext(LightContext);
-  const [stream, setStream] = useState<MediaStream | null>(null);
-  const [capturedImage, setCapturedImage] = useState<string | null>(null);
-  const [isCameraReady, setIsCameraReady] = useState(false);
-  const [countdown, setCountdown] = useState<number | null>(null);
-  const [showEffects, setShowEffects] = useState(true);
+export default function ARSelfieMode({ 
+  isOpen, 
+  onClose, 
+  currentMode, 
+  currentShape, 
+  currentColor, 
+  colorValues 
+}: ARSelfieModeProps) {
+  const { toast } = useToast();
   const [cameraMode, setCameraMode] = useState<CameraMode>('photo');
   const [cameraFacing, setCameraFacing] = useState<CameraFacing>('user');
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordingTime, setRecordingTime] = useState(0);
-  const [recordedVideoURL, setRecordedVideoURL] = useState<string | null>(null);
-  const [shapePosition, setShapePosition] = useState({ x: 50, y: 50 }); // Percentage values
-  const [isDraggingShape, setIsDraggingShape] = useState(false);
+  const [showEffects, setShowEffects] = useState(true);
   
+  // Camera state
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [isCameraReady, setIsCameraReady] = useState(false);
+  const [cameraPermissionDenied, setCameraPermissionDenied] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  
+  // Photo/Video capture state
+  const [capturedImage, setCapturedImage] = useState<string | null>(null);
+  const [recordedVideoURL, setRecordedVideoURL] = useState<string | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingTime, setRecordingTime] = useState(0);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  
+  // Refs for recording
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
   const recordingTimerRef = useRef<number | null>(null);
-  const { toast } = useToast();
-
-  // Initialize camera 
+  
+  // Shape positioning state
+  const [shapePosition, setShapePosition] = useState({ x: 50, y: 50 });
+  const [isDraggingShape, setIsDraggingShape] = useState(false);
+  
+  // Detect iOS for special handling
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  
+  // Initialize camera when modal opens
   useEffect(() => {
-    if (isOpen) {
-      console.log("Modal opened, preparing camera");
-      // iOS Safari requires a slight delay and special handling
-      setTimeout(() => {
+    if (isOpen && !stream) {
+      // Delay camera initialization to avoid issues with animation
+      const timer = setTimeout(() => {
         initCamera();
       }, 500);
       
-      // Extra iOS handling - add user interaction requirement
-      const handleUserInteraction = () => {
-        console.log("User interaction detected, ensuring camera is initialized");
-        if (!isCameraReady && videoRef.current) {
-          console.log("Attempting to initialize camera after user interaction");
-          initCamera();
-          // Try to play video after user interaction (iOS requires this)
-          videoRef.current.play().catch(err => {
-            console.warn("Could not autoplay after user interaction:", err);
-          });
-        }
-      };
-      
-      // Add listeners for user interaction
-      document.addEventListener('touchstart', handleUserInteraction, { once: true });
-      document.addEventListener('click', handleUserInteraction, { once: true });
+      return () => clearTimeout(timer);
     }
     
-    // Clean up on component unmount or close
+    // Clean up on close
     return () => {
-      console.log("Cleaning up camera resources");
       if (stream) {
-        stream.getTracks().forEach(track => {
-          console.log("Stopping track:", track.kind, track.label);
-          track.stop();
-        });
+        stream.getTracks().forEach(track => track.stop());
         setStream(null);
         setIsCameraReady(false);
+      }
+      
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
       }
       
       if (recordingTimerRef.current) {
@@ -87,17 +83,10 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
         recordingTimerRef.current = null;
       }
       
-      if (mediaRecorderRef.current && isRecording) {
-        mediaRecorderRef.current.stop();
-      }
-      
       if (recordedVideoURL) {
         URL.revokeObjectURL(recordedVideoURL);
+        setRecordedVideoURL(null);
       }
-      
-      // Remove any lingering event listeners
-      document.removeEventListener('touchstart', () => {});
-      document.removeEventListener('click', () => {});
     };
   }, [isOpen]);
   
@@ -110,26 +99,21 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
       
       // Reset camera state
       setIsCameraReady(false);
+      setCameraPermissionDenied(false); // Reset permission denied state
 
-      // iOS and some mobile browsers are more restrictive with camera access
-      console.log(`Requesting camera access with facing mode: ${cameraFacing}`);
+      console.log(`Attempting to access camera with facing mode: ${cameraFacing}`);
       
-      // Special handling for iOS Safari
-      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-      console.log("Detected iOS:", isIOS);
-      
+      // Simplified approach for iOS
       let constraints;
       if (isIOS) {
-        // iOS requires simpler constraints
-        constraints = {
+        console.log("Using iOS-specific camera constraints");
+        // For iOS: Use the most basic constraints first to get any camera
+        constraints = { 
           video: true,
-          audio: cameraMode === 'video'
+          audio: cameraMode === 'video' 
         };
-        
-        // For iOS, we'll try to select the camera after we get any stream
-        console.log("Using simplified constraints for iOS");
       } else {
-        // Normal constraints with facingMode for other browsers
+        // For other browsers: Use standard constraints
         constraints = {
           video: {
             facingMode: cameraFacing,
@@ -138,90 +122,119 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
         };
       }
       
-      // Request camera access
-      const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
-      console.log("Camera access granted!");
-      
-      // For iOS, try to select the right camera after getting initial access
-      if (isIOS && mediaStream && cameraFacing === 'environment') {
-        try {
-          console.log("iOS: Attempting to select environment camera");
-          const devices = await navigator.mediaDevices.enumerateDevices();
-          const videoDevices = devices.filter(device => device.kind === 'videoinput');
-          console.log("Available video devices:", videoDevices);
-          
-          // On iOS, the environment camera is usually the last one in the list
-          if (videoDevices.length > 1) {
-            const backCamera = videoDevices[videoDevices.length - 1];
-            
-            // Stop current stream
-            mediaStream.getTracks().forEach(track => track.stop());
-            
-            // Try to get specific back camera
-            const backCameraStream = await navigator.mediaDevices.getUserMedia({
-              video: { deviceId: { exact: backCamera.deviceId } },
-              audio: cameraMode === 'video'
-            });
-            
-            console.log("Successfully switched to back camera on iOS");
-            setStream(backCameraStream);
-            
-            if (videoRef.current) {
-              videoRef.current.srcObject = backCameraStream;
-            }
-          } else {
-            // Just use what we have if there's only one camera
-            setStream(mediaStream);
-            if (videoRef.current) {
-              videoRef.current.srcObject = mediaStream;
-            }
-          }
-        } catch (err) {
-          console.log("Failed to select environment camera on iOS, using default:", err);
-          // Fall back to the stream we already have
-          setStream(mediaStream);
-          if (videoRef.current) {
-            videoRef.current.srcObject = mediaStream;
-          }
-        }
-      } else {
-        // Normal flow for non-iOS
+      try {
+        // Request camera access
+        console.log("Requesting getUserMedia with constraints:", JSON.stringify(constraints));
+        const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        console.log("Camera access granted successfully!");
+        
+        // Set the stream and attach to video element
         setStream(mediaStream);
         if (videoRef.current) {
           videoRef.current.srcObject = mediaStream;
+          console.log("Stream attached to video element");
         }
-      }
-      
-      // Set up video element events
-      if (videoRef.current) {
-        // For iOS we need to handle the play promise explicitly
-        videoRef.current.onloadedmetadata = () => {
-          console.log("Video metadata loaded");
-          setIsCameraReady(true);
-          
-          // iOS requires user interaction for play()
-          const playPromise = videoRef.current?.play();
-          if (playPromise !== undefined) {
-            playPromise
-              .then(() => console.log("Video playback started successfully"))
-              .catch(err => console.error("Video playback was prevented:", err));
+        
+        // On iOS, if we need the back camera, try to select it specifically
+        if (isIOS && cameraFacing === 'environment') {
+          try {
+            // For iOS, enumerate devices after we have initial permission
+            console.log("iOS: Attempting to identify back camera");
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const videoDevices = devices.filter(device => device.kind === 'videoinput');
+            console.log("Available cameras:", videoDevices.length);
+            
+            if (videoDevices.length > 1) {
+              // On most iOS devices, the back camera is the last in the list
+              const backCamera = videoDevices[videoDevices.length - 1];
+              console.log("Selected back camera:", backCamera.label || "unnamed camera");
+              
+              // Stop the current stream
+              mediaStream.getTracks().forEach(track => track.stop());
+              
+              // Request specific camera
+              const backCameraStream = await navigator.mediaDevices.getUserMedia({
+                video: { deviceId: { exact: backCamera.deviceId } },
+                audio: cameraMode === 'video'
+              });
+              
+              // Update stream
+              setStream(backCameraStream);
+              if (videoRef.current) {
+                videoRef.current.srcObject = backCameraStream;
+              }
+              console.log("Successfully switched to back camera");
+            }
+          } catch (err) {
+            console.log("Could not switch to back camera, using default:", err);
+            // We already have a working stream, so this is just a nice-to-have
           }
-        };
+        }
+        
+        // Set up video element events
+        if (videoRef.current) {
+          videoRef.current.onloadedmetadata = () => {
+            console.log("Video metadata loaded");
+            
+            // For iOS: Play must be called in response to user interaction
+            if (videoRef.current) {
+              const playPromise = videoRef.current.play();
+              if (playPromise) {
+                playPromise
+                  .then(() => {
+                    console.log("Video playback started successfully");
+                    setIsCameraReady(true);
+                  })
+                  .catch(err => {
+                    console.error("Video playback was prevented:", err);
+                    // For iOS: We might need user interaction
+                    if (isIOS) {
+                      console.log("iOS requires user interaction for autoplay");
+                      setIsCameraReady(true); // Still mark as ready so UI shows up
+                    }
+                  });
+              } else {
+                setIsCameraReady(true);
+              }
+            }
+          };
+        }
+        
+        // Fallback timer in case the events don't fire
+        setTimeout(() => {
+          if (!isCameraReady) {
+            console.log("Setting camera ready via fallback timeout");
+            setIsCameraReady(true);
+          }
+        }, 2000);
+        
+      } catch (err) {
+        // Handle permission denial or device unavailability
+        console.error("getUserMedia error:", err);
+        setCameraPermissionDenied(true);
+        throw err; // Re-throw for the outer catch
       }
       
-      // Fallback in case events don't fire
-      setTimeout(() => {
-        if (!isCameraReady) {
-          console.log("Setting camera ready via fallback timeout");
-          setIsCameraReady(true);
-        }
-      }, 2000);
+    } catch (error: any) {
+      console.error("Camera access failed:", error);
       
-    } catch (error) {
-      console.error("Camera access error:", error);
+      // Provide a helpful error message based on the error
+      let errorMessage = "Could not access camera. ";
+      
+      if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+        errorMessage += "Camera permission was denied. Please allow camera access in your browser settings.";
+        setCameraPermissionDenied(true);
+      } else if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') {
+        errorMessage += "No camera was found on your device.";
+      } else if (error.name === 'NotReadableError' || error.name === 'TrackStartError') {
+        errorMessage += "Camera is already in use by another application.";
+      } else {
+        errorMessage += "Please check permissions and try again.";
+      }
+      
       toast({
         title: "Camera Error",
-        description: "Could not access camera. Please check permissions and make sure no other app is using your camera.",
+        description: errorMessage,
         variant: "destructive"
       });
     }
@@ -553,244 +566,306 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
         </div>
       </div>
       
+      {/* Camera permission denied screen */}
+      {cameraPermissionDenied && (
+        <div className="flex-1 flex flex-col items-center justify-center p-6 bg-gray-900">
+          <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-red-500 mb-4">
+            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"></path>
+            <circle cx="12" cy="13" r="3"></circle>
+            <line x1="4" y1="20" x2="20" y2="4" className="text-red-500 stroke-2"></line>
+          </svg>
+          <h3 className="text-white text-xl font-bold mb-2">Camera Access Required</h3>
+          <p className="text-gray-300 text-center mb-6">
+            Please allow camera access in your browser settings to use AR camera features.
+          </p>
+          <button 
+            onClick={() => {
+              setCameraPermissionDenied(false);
+              initCamera();
+            }}
+            className="bg-primary text-white px-6 py-3 rounded-lg font-medium"
+          >
+            Try Again
+          </button>
+        </div>
+      )}
+      
       {/* Camera/Captured Image/Video display */}
-      <div className="flex-1 relative overflow-hidden" ref={containerRef}>
-        {/* Captured photo */}
-        {capturedImage && (
-          <img 
-            src={capturedImage} 
-            alt="Captured photo" 
-            className="w-full h-full object-contain"
-          />
-        )}
-        
-        {/* Recorded video */}
-        {recordedVideoURL && !capturedImage && (
-          <video 
-            src={recordedVideoURL}
-            className="w-full h-full object-contain"
-            controls
-            autoPlay
-          />
-        )}
-        
-        {/* Live camera feed */}
-        {!capturedImage && !recordedVideoURL && (
-          <>
-            <video 
-              ref={videoRef}
-              autoPlay 
-              playsInline
-              muted
-              className={`w-full h-full object-cover ${cameraFacing === 'user' ? 'mirror' : ''}`}
+      {!cameraPermissionDenied && (
+        <div className="flex-1 relative overflow-hidden" ref={containerRef}>
+          {/* Captured photo */}
+          {capturedImage && (
+            <img 
+              src={capturedImage} 
+              alt="Captured photo" 
+              className="w-full h-full object-contain"
             />
-            
-            {/* Recording indicator */}
-            {isRecording && (
-              <div className="absolute top-4 left-0 right-0 flex justify-center">
-                <div className="bg-black bg-opacity-50 backdrop-blur-sm px-4 py-2 rounded-full flex items-center">
-                  <div className="w-3 h-3 rounded-full bg-red-500 mr-2 animate-pulse"></div>
-                  <span className="text-white font-medium">
-                    REC {formatTime(recordingTime)}
-                  </span>
-                </div>
-              </div>
-            )}
-            
-            {showEffects && (
-              <div className="absolute inset-0 pointer-events-none overflow-hidden">
-                {/* Light Overlay */}
-                <div 
-                  className={`absolute inset-0 opacity-50 ${currentMode === 'color-cycle' ? 'animate-color-cycle' : 
-                             currentMode === 'memory-pulse' ? 'animate-fade-in-out' : ''}`}
-                  style={{ 
-                    backgroundColor: currentMode === 'color-cycle' ? undefined : colorValues[currentColor].rgb,
-                    mixBlendMode: 'screen' 
-                  }}
-                ></div>
-                
-                {/* Simple Shape Control */}
-                <div className="absolute inset-0">
-                  {/* Enhanced touch and drag overlay for iOS and mobile */}
-                  <div 
-                    className="absolute inset-0 z-10"
-                    style={{ touchAction: 'none' }}
-                    onClick={(e) => {
-                      // Move shape to clicked position (for desktop)
-                      const container = containerRef.current;
-                      if (container && !isRecording && !countdown) {
-                        console.log("Shape position updated via click");
-                        const rect = container.getBoundingClientRect();
-                        const x = ((e.clientX - rect.left) / rect.width) * 100;
-                        const y = ((e.clientY - rect.top) / rect.height) * 100;
-                        setShapePosition({ x, y });
-                      }
-                    }}
-                    onTouchStart={(e) => {
-                      // For mobile - use touch events
-                      const container = containerRef.current;
-                      if (container && !isRecording && !countdown) {
-                        // iOS requires this to be explicitly prevented
-                        e.preventDefault();
-                        e.stopPropagation();
-                        
-                        console.log("Shape touch started at:", e.touches[0].clientX, e.touches[0].clientY);
-                        setIsDraggingShape(true);
-                        
-                        const touch = e.touches[0];
-                        const rect = container.getBoundingClientRect();
-                        const x = ((touch.clientX - rect.left) / rect.width) * 100;
-                        const y = ((touch.clientY - rect.top) / rect.height) * 100;
-                        setShapePosition({ x, y });
-                      }
-                    }}
-                    onTouchMove={(e) => {
-                      // Update position during drag for iOS
-                      const container = containerRef.current;
-                      if (container && isDraggingShape && !isRecording && !countdown) {
-                        // Critical for iOS
-                        e.preventDefault();
-                        e.stopPropagation();
-                        
-                        const touch = e.touches[0];
-                        const rect = container.getBoundingClientRect();
-                        const x = ((touch.clientX - rect.left) / rect.width) * 100;
-                        const y = ((touch.clientY - rect.top) / rect.height) * 100;
-                        
-                        console.log("Shape dragging to:", x, y);
-                        setShapePosition({ x, y });
-                      }
-                    }}
-                    onTouchEnd={(e) => {
-                      // End drag
-                      e.preventDefault();
-                      e.stopPropagation();
-                      console.log("Shape touch ended");
-                      setIsDraggingShape(false);
-                    }}
-                  ></div>
-                  {/* Instructions hint */}
-                  {!isRecording && !capturedImage && !recordedVideoURL && !countdown && (
-                    <div className="absolute top-16 left-0 right-0 text-center animate-fade-in-out">
-                      <span className="bg-black bg-opacity-50 text-white px-3 py-1 rounded-full text-sm">
-                        Tap to move shape
-                      </span>
-                    </div>
-                  )}
-                  
-                  {/* Star Shape */}
-                  {currentShape === 'star' && (
-                    <div 
-                      className="absolute pointer-events-none shape-draggable"
-                      style={{ 
-                        left: `${shapePosition.x}%`, 
-                        top: `${shapePosition.y}%`, 
-                        transform: 'translate(-50%, -50%)',
-                        cursor: isDraggingShape ? 'grabbing' : 'grab'
-                      }}
-                    >
-                      <svg 
-                        className={`${getShapeClassName()} w-32 h-32 sm:w-40 sm:h-40 md:w-48 md:h-48 opacity-70`}
-                        style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
-                        viewBox="0 0 24 24" 
-                        fill={shadowColor}
-                      >
-                        <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" />
-                      </svg>
-                    </div>
-                  )}
-                  
-                  {/* Moon Shape */}
-                  {currentShape === 'moon' && (
-                    <div 
-                      className="absolute pointer-events-none"
-                      style={{ 
-                        left: `${shapePosition.x}%`, 
-                        top: `${shapePosition.y}%`, 
-                        transform: 'translate(-50%, -50%)',
-                        cursor: isDraggingShape ? 'grabbing' : 'grab'
-                      }}
-                    >
-                      <svg 
-                        className={`${getShapeClassName()} w-32 h-32 sm:w-40 sm:h-40 md:w-48 md:h-48 opacity-70`}
-                        style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
-                        viewBox="0 0 24 24" 
-                        fill={shadowColor}
-                      >
-                        <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm0 18c-4.4 0-8-3.6-8-8s3.6-8 8-8 8 3.6 8 8-3.6 8-8 8z" />
-                        <path d="M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z" />
-                      </svg>
-                    </div>
-                  )}
-                  
-                  {/* Orb Shape */}
-                  {currentShape === 'orb' && (
-                    <div 
-                      className="absolute pointer-events-none"
-                      style={{ 
-                        left: `${shapePosition.x}%`, 
-                        top: `${shapePosition.y}%`, 
-                        transform: 'translate(-50%, -50%)',
-                        cursor: isDraggingShape ? 'grabbing' : 'grab'
-                      }}
-                    >
-                      <svg 
-                        className={`${getShapeClassName()} w-32 h-32 sm:w-40 sm:h-40 md:w-48 md:h-48 opacity-70`}
-                        style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
-                        viewBox="0 0 24 24" 
-                        fill={shadowColor}
-                      >
-                        <circle cx="12" cy="12" r="10" />
-                      </svg>
-                    </div>
-                  )}
-                  
-                  {/* Lotus Shape */}
-                  {currentShape === 'lotus' && (
-                    <div 
-                      className="absolute pointer-events-none"
-                      style={{ 
-                        left: `${shapePosition.x}%`, 
-                        top: `${shapePosition.y}%`, 
-                        transform: 'translate(-50%, -50%)',
-                        cursor: isDraggingShape ? 'grabbing' : 'grab'
-                      }}
-                    >
-                      <svg 
-                        className={`${getShapeClassName()} w-32 h-32 sm:w-40 sm:h-40 md:w-48 md:h-48 opacity-70`}
-                        style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
-                        viewBox="0 0 24 24" 
-                        fill={shadowColor}
-                      >
-                        <path d="M12 2C14.5 4 17 4.5 20 4C19.5 7 20 9.5 22 12C20 14.5 19.5 17 20 20C17 19.5 14.5 20 12 22C9.5 20 7 19.5 4 20C4.5 17 4 14.5 2 12C4 9.5 4.5 7 4 4C7 4.5 9.5 4 12 2Z" />
-                        <circle cx="12" cy="12" r="3" />
-                      </svg>
-                    </div>
-                  )}
-                </div>
-                
-                {/* Mode/Theme name display */}
-                <div className="absolute bottom-8 left-0 right-0 flex justify-center">
-                  <div className="bg-black bg-opacity-50 backdrop-blur-sm px-4 py-2 rounded-full">
-                    <span className="text-white font-medium capitalize">
-                      {currentMode.replace('-', ' ')} • {currentColor}
+          )}
+          
+          {/* Recorded video */}
+          {recordedVideoURL && !capturedImage && (
+            <video 
+              src={recordedVideoURL}
+              className="w-full h-full object-contain"
+              controls
+              autoPlay
+            />
+          )}
+          
+          {/* Live camera feed */}
+          {!capturedImage && !recordedVideoURL && (
+            <>
+              <video 
+                ref={videoRef}
+                autoPlay 
+                playsInline
+                muted
+                className={`w-full h-full object-cover ${cameraFacing === 'user' ? 'mirror' : ''}`}
+              />
+              
+              {/* Recording indicator */}
+              {isRecording && (
+                <div className="absolute top-4 left-0 right-0 flex justify-center">
+                  <div className="bg-black bg-opacity-50 backdrop-blur-sm px-4 py-2 rounded-full flex items-center">
+                    <div className="w-3 h-3 rounded-full bg-red-500 mr-2 animate-pulse"></div>
+                    <span className="text-white font-medium">
+                      REC {formatTime(recordingTime)}
                     </span>
                   </div>
                 </div>
-              </div>
-            )}
-            
-            {/* Countdown overlay */}
-            {countdown !== null && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-40">
-                <span className="text-white text-8xl font-bold animate-pulse">
-                  {countdown}
-                </span>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+              )}
+              
+              {showEffects && (
+                <div className="absolute inset-0 pointer-events-none overflow-hidden">
+                  {/* Light Overlay */}
+                  <div 
+                    className={`absolute inset-0 opacity-50 ${currentMode === 'color-cycle' ? 'animate-color-cycle' : 
+                               currentMode === 'memory-pulse' ? 'animate-fade-in-out' : ''}`}
+                    style={{ 
+                      backgroundColor: currentMode === 'color-cycle' ? undefined : colorValues[currentColor].rgb,
+                      mixBlendMode: 'screen' 
+                    }}
+                  ></div>
+                  
+                  {/* Simple Shape Control */}
+                  <div className="absolute inset-0">
+                    {/* Enhanced touch and drag overlay for iOS and mobile */}
+                    <div 
+                      className="absolute inset-0 z-10"
+                      style={{ touchAction: 'none' }}
+                      onClick={(e) => {
+                        // Move shape to clicked position (for desktop)
+                        const container = containerRef.current;
+                        if (container && !isRecording && !countdown) {
+                          console.log("Shape position updated via click");
+                          const rect = container.getBoundingClientRect();
+                          const x = ((e.clientX - rect.left) / rect.width) * 100;
+                          const y = ((e.clientY - rect.top) / rect.height) * 100;
+                          setShapePosition({ x, y });
+                        }
+                      }}
+                      onTouchStart={(e) => {
+                        // For mobile - use touch events
+                        const container = containerRef.current;
+                        if (container && !isRecording && !countdown) {
+                          // For iOS we prevent default to avoid zoom/pan
+                          e.preventDefault();
+                          e.stopPropagation();
+                          
+                          console.log("Shape touch started at:", e.touches[0].clientX, e.touches[0].clientY);
+                          setIsDraggingShape(true);
+                          
+                          const touch = e.touches[0];
+                          const rect = container.getBoundingClientRect();
+                          const x = ((touch.clientX - rect.left) / rect.width) * 100;
+                          const y = ((touch.clientY - rect.top) / rect.height) * 100;
+                          
+                          // Immediately update shape position and give visual feedback
+                          setShapePosition({ x, y });
+                          
+                          // For iOS: provide visual feedback in a simpler way
+                          if (isIOS) {
+                            // Flash the screen slightly with an overlay div
+                            const flashContainer = containerRef.current;
+                            if (flashContainer) {
+                              const flash = document.createElement('div');
+                              flash.style.position = 'absolute';
+                              flash.style.top = '0';
+                              flash.style.left = '0';
+                              flash.style.right = '0';
+                              flash.style.bottom = '0';
+                              flash.style.backgroundColor = 'rgba(255,255,255,0.2)';
+                              flash.style.pointerEvents = 'none';
+                              flash.style.transition = 'opacity 0.3s ease-out';
+                              flash.style.zIndex = '999';
+                              
+                              flashContainer.appendChild(flash);
+                              
+                              // Fade out
+                              setTimeout(() => {
+                                flash.style.opacity = '0';
+                                setTimeout(() => {
+                                  if (flashContainer.contains(flash)) {
+                                    flashContainer.removeChild(flash);
+                                  }
+                                }, 300);
+                              }, 50);
+                            }
+                          }
+                        }
+                      }}
+                      onTouchMove={(e) => {
+                        // Update position during drag for iOS
+                        const container = containerRef.current;
+                        if (container && isDraggingShape && !isRecording && !countdown) {
+                          // Critical for iOS to prevent scrolling
+                          e.preventDefault();
+                          e.stopPropagation();
+                          
+                          const touch = e.touches[0];
+                          const rect = container.getBoundingClientRect();
+                          const x = ((touch.clientX - rect.left) / rect.width) * 100;
+                          const y = ((touch.clientY - rect.top) / rect.height) * 100;
+                          
+                          console.log("Shape dragging to:", x, y);
+                          
+                          // For iOS: add a little animation to make movement more fluid
+                          requestAnimationFrame(() => {
+                            setShapePosition({ x, y });
+                          });
+                        }
+                      }}
+                      onTouchEnd={(e) => {
+                        // End drag - critical for mobile UX to clean up properly
+                        e.preventDefault();
+                        e.stopPropagation();
+                        console.log("Shape touch ended");
+                        setIsDraggingShape(false);
+                      }}
+                    ></div>
+                    {/* Instructions hint */}
+                    {!isRecording && !capturedImage && !recordedVideoURL && !countdown && (
+                      <div className="absolute top-16 left-0 right-0 text-center animate-fade-in-out">
+                        <span className="bg-black bg-opacity-50 text-white px-3 py-1 rounded-full text-sm">
+                          Tap to move shape
+                        </span>
+                      </div>
+                    )}
+                    
+                    {/* Star Shape */}
+                    {currentShape === 'star' && (
+                      <div 
+                        className="absolute pointer-events-none shape-draggable"
+                        style={{ 
+                          left: `${shapePosition.x}%`, 
+                          top: `${shapePosition.y}%`, 
+                          transform: 'translate(-50%, -50%)',
+                          cursor: isDraggingShape ? 'grabbing' : 'grab'
+                        }}
+                      >
+                        <svg 
+                          className={`${getShapeClassName()} w-32 h-32 sm:w-40 sm:h-40 md:w-48 md:h-48 opacity-70`}
+                          style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
+                          viewBox="0 0 24 24" 
+                          fill={shadowColor}
+                        >
+                          <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" />
+                        </svg>
+                      </div>
+                    )}
+                    
+                    {/* Moon Shape */}
+                    {currentShape === 'moon' && (
+                      <div 
+                        className="absolute pointer-events-none"
+                        style={{ 
+                          left: `${shapePosition.x}%`, 
+                          top: `${shapePosition.y}%`, 
+                          transform: 'translate(-50%, -50%)',
+                          cursor: isDraggingShape ? 'grabbing' : 'grab'
+                        }}
+                      >
+                        <svg 
+                          className={`${getShapeClassName()} w-32 h-32 sm:w-40 sm:h-40 md:w-48 md:h-48 opacity-70`}
+                          style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
+                          viewBox="0 0 24 24" 
+                          fill={shadowColor}
+                        >
+                          <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm0 18c-4.4 0-8-3.6-8-8s3.6-8 8-8 8 3.6 8 8-3.6 8-8 8z" />
+                          <path d="M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z" />
+                        </svg>
+                      </div>
+                    )}
+                    
+                    {/* Orb Shape */}
+                    {currentShape === 'orb' && (
+                      <div 
+                        className="absolute pointer-events-none"
+                        style={{ 
+                          left: `${shapePosition.x}%`, 
+                          top: `${shapePosition.y}%`, 
+                          transform: 'translate(-50%, -50%)',
+                          cursor: isDraggingShape ? 'grabbing' : 'grab'
+                        }}
+                      >
+                        <svg 
+                          className={`${getShapeClassName()} w-32 h-32 sm:w-40 sm:h-40 md:w-48 md:h-48 opacity-70`}
+                          style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
+                          viewBox="0 0 24 24" 
+                          fill={shadowColor}
+                        >
+                          <circle cx="12" cy="12" r="10" />
+                        </svg>
+                      </div>
+                    )}
+                    
+                    {/* Lotus Shape */}
+                    {currentShape === 'lotus' && (
+                      <div 
+                        className="absolute pointer-events-none"
+                        style={{ 
+                          left: `${shapePosition.x}%`, 
+                          top: `${shapePosition.y}%`, 
+                          transform: 'translate(-50%, -50%)',
+                          cursor: isDraggingShape ? 'grabbing' : 'grab'
+                        }}
+                      >
+                        <svg 
+                          className={`${getShapeClassName()} w-32 h-32 sm:w-40 sm:h-40 md:w-48 md:h-48 opacity-70`}
+                          style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
+                          viewBox="0 0 24 24" 
+                          fill={shadowColor}
+                        >
+                          <path d="M12 2C14.5 4 17 4.5 20 4C19.5 7 20 9.5 22 12C20 14.5 19.5 17 20 20C17 19.5 14.5 20 12 22C9.5 20 7 19.5 4 20C4.5 17 4 14.5 2 12C4 9.5 4.5 7 4 4C7 4.5 9.5 4 12 2Z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                      </div>
+                    )}
+                  </div>
+                  
+                  {/* Mode/Theme name display */}
+                  <div className="absolute bottom-8 left-0 right-0 flex justify-center">
+                    <div className="bg-black bg-opacity-50 backdrop-blur-sm px-4 py-2 rounded-full">
+                      <span className="text-white font-medium capitalize">
+                        {currentMode.replace('-', ' ')} • {currentColor}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+              
+              {/* Countdown overlay */}
+              {countdown !== null && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-40">
+                  <span className="text-white text-8xl font-bold animate-pulse">
+                    {countdown}
+                  </span>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
       
       {/* Bottom bar with controls */}
       <div className="p-4 flex justify-between items-center">

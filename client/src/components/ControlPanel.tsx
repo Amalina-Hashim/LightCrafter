@@ -9,6 +9,7 @@ export default function ControlPanel() {
     currentMode, 
     currentShape, 
     currentColor, 
+    colorValues,
     toggleLight, 
     setActiveMode, 
     setActiveShape, 
@@ -18,7 +19,15 @@ export default function ControlPanel() {
   return (
     <div className="mt-auto z-10">
       {/* AR Selfie Mode */}
-      {selfieMode && <ARSelfieMode isOpen={selfieMode} onClose={() => setSelfieMode(false)} />}
+      {selfieMode && 
+        <ARSelfieMode 
+          isOpen={selfieMode} 
+          onClose={() => setSelfieMode(false)} 
+          currentMode={currentMode}
+          currentShape={currentShape}
+          currentColor={currentColor}
+          colorValues={colorValues}
+        />}
       
       {/* Shape Selector */}
       <div className="overflow-x-auto hide-scrollbar px-4 py-3">
