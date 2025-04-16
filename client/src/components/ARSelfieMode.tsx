@@ -115,6 +115,8 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
       return () => clearTimeout(timer);
     } else if (countdown === 0) {
       capturePhoto();
+      // Reset countdown to null after taking photo
+      setCountdown(null);
     }
   }, [countdown]);
   
@@ -173,7 +175,26 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
     setRecordingTime(0);
     
     try {
-      const mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+      // Try different mime types as browsers have varying support
+      let mimeType = '';
+      const supportedTypes = [
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/webm;codecs=h264,opus',
+        'video/webm',
+        'video/mp4'
+      ];
+      
+      for (const type of supportedTypes) {
+        if (MediaRecorder.isTypeSupported(type)) {
+          mimeType = type;
+          break;
+        }
+      }
+      
+      const mediaRecorder = mimeType 
+        ? new MediaRecorder(stream, { mimeType }) 
+        : new MediaRecorder(stream);
       
       mediaRecorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
@@ -182,10 +203,25 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
       };
       
       mediaRecorder.onstop = () => {
-        const videoBlob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
+        if (recordedChunksRef.current.length === 0) {
+          toast({
+            title: "Recording Error",
+            description: "No video data was captured. Please try again.",
+            variant: "destructive"
+          });
+          return;
+        }
+        
+        const videoType = mimeType.split(';')[0] || 'video/webm';
+        const videoBlob = new Blob(recordedChunksRef.current, { type: videoType });
         const videoUrl = URL.createObjectURL(videoBlob);
         setRecordedVideoURL(videoUrl);
         setIsRecording(false);
+        
+        toast({
+          title: "Recording complete",
+          description: "Your video is ready to save"
+        });
       };
       
       // Update recording time every second
@@ -193,7 +229,8 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
         setRecordingTime(prevTime => prevTime + 1);
       }, 1000);
       
-      mediaRecorder.start(100); // Collect 100ms chunks
+      // Request more frequent data availability events
+      mediaRecorder.start(500); // Collect 500ms chunks
       mediaRecorderRef.current = mediaRecorder;
       setIsRecording(true);
       
@@ -244,7 +281,8 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
     
     const link = document.createElement('a');
     link.href = recordedVideoURL;
-    link.download = `lighttup-video-${Date.now()}.webm`;
+    // Use .mp4 extension which is more widely supported
+    link.download = `lighttup-video-${Date.now()}.mp4`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
