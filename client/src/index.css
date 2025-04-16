@@ -11,3 +11,16 @@
     @apply font-sans antialiased bg-background text-foreground;
   }
 }
+
+/* Enhanced light projection styles */
+@layer components {
+  .beam-light {
+    @apply brightness-150 contrast-125;
+  }
+  
+  /* Ensures light is concentrated for better projection */
+  .projection-container {
+    overflow: hidden;
+    isolation: isolate;
+  }
+}

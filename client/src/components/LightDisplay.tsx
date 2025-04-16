@@ -49,15 +49,17 @@ export default function LightDisplay() {
   };
 
   const getLightOverlayStyle = () => {
+    let baseClasses = "absolute inset-0 transition-opacity duration-300 z-0";
+    
     if (currentMode === 'color-cycle') {
-      return "absolute inset-0 transition-opacity duration-300 z-0 animate-color-cycle";
+      return `${baseClasses} animate-color-cycle beam-light`;
     }
     
     if (currentMode === 'memory-pulse') {
-      return "absolute inset-0 transition-opacity duration-300 z-0 animate-fade-in-out";
+      return `${baseClasses} animate-fade-in-out beam-light`;
     }
     
-    return "absolute inset-0 transition-opacity duration-300 z-0";
+    return `${baseClasses} beam-light`;
   };
 
   const getLightOverlayBgColor = () => {
@@ -66,10 +68,10 @@ export default function LightDisplay() {
     }
     
     if (currentMode === 'shine-to-share') {
-      return 'rgba(255, 255, 255, 0.85)';
+      return 'rgba(255, 255, 255, 1)'; // Full brightness for better projection
     }
     
-    return colorValues[currentColor].rgb;
+    return colorValues[currentColor].rgbBright; // Using brighter RGB values
   };
 
   return (

@@ -5,6 +5,7 @@ export type ColorTheme = 'gold' | 'pink' | 'teal';
 export interface ColorValue {
   color: string;
   rgb: string;
+  rgbBright: string; // Added brighter version for projection
 }
 
 export interface ColorValues {

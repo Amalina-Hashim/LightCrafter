@@ -7,14 +7,19 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
     <style>
       @keyframes colorCycle {
-        0%, 100% { background-color: rgba(255, 82, 82, 0.8); }
-        33% { background-color: rgba(33, 150, 243, 0.8); }
-        66% { background-color: rgba(76, 175, 80, 0.8); }
+        0%, 100% { background-color: rgba(255, 82, 82, 1); }
+        33% { background-color: rgba(33, 150, 243, 1); }
+        66% { background-color: rgba(76, 175, 80, 1); }
       }
       
       @keyframes fadeInOut {
-        0%, 100% { opacity: 0.3; }
+        0%, 100% { opacity: 0.7; }
         50% { opacity: 1; }
+      }
+      
+      @keyframes breatheEffect {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.05); }
       }
       
       .animate-color-cycle {
@@ -23,6 +28,20 @@
       
       .animate-fade-in-out {
         animation: fadeInOut 4s infinite;
+      }
+      
+      .beam-light {
+        box-shadow: 0 0 100px 50px rgba(255, 255, 255, 0.8);
+        background-blend-mode: screen;
+      }
+      
+      .shape-projection {
+        animation: breatheEffect 3s ease-in-out infinite;
+        mix-blend-mode: screen;
+      }
+      
+      .projection-container {
+        perspective: 800px;
       }
       
       .hide-scrollbar::-webkit-scrollbar {
