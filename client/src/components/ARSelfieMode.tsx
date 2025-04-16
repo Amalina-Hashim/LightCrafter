@@ -82,41 +82,117 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
       // Reset camera state
       setIsCameraReady(false);
 
-      // Configure camera facing correctly
+      // iOS and some mobile browsers are more restrictive with camera access
       console.log(`Requesting camera access with facing mode: ${cameraFacing}`);
-      const mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: cameraFacing, // Use the cameraFacing state to control camera selection
-        },
-        audio: cameraMode === 'video'
-      });
       
+      // Special handling for iOS Safari
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+      console.log("Detected iOS:", isIOS);
+      
+      let constraints;
+      if (isIOS) {
+        // iOS requires simpler constraints
+        constraints = {
+          video: true,
+          audio: cameraMode === 'video'
+        };
+        
+        // For iOS, we'll try to select the camera after we get any stream
+        console.log("Using simplified constraints for iOS");
+      } else {
+        // Normal constraints with facingMode for other browsers
+        constraints = {
+          video: {
+            facingMode: cameraFacing,
+          },
+          audio: cameraMode === 'video'
+        };
+      }
+      
+      // Request camera access
+      const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
       console.log("Camera access granted!");
       
-      // Set the stream in state
-      setStream(mediaStream);
+      // For iOS, try to select the right camera after getting initial access
+      if (isIOS && mediaStream && cameraFacing === 'environment') {
+        try {
+          console.log("iOS: Attempting to select environment camera");
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const videoDevices = devices.filter(device => device.kind === 'videoinput');
+          console.log("Available video devices:", videoDevices);
+          
+          // On iOS, the environment camera is usually the last one in the list
+          if (videoDevices.length > 1) {
+            const backCamera = videoDevices[videoDevices.length - 1];
+            
+            // Stop current stream
+            mediaStream.getTracks().forEach(track => track.stop());
+            
+            // Try to get specific back camera
+            const backCameraStream = await navigator.mediaDevices.getUserMedia({
+              video: { deviceId: { exact: backCamera.deviceId } },
+              audio: cameraMode === 'video'
+            });
+            
+            console.log("Successfully switched to back camera on iOS");
+            setStream(backCameraStream);
+            
+            if (videoRef.current) {
+              videoRef.current.srcObject = backCameraStream;
+            }
+          } else {
+            // Just use what we have if there's only one camera
+            setStream(mediaStream);
+            if (videoRef.current) {
+              videoRef.current.srcObject = mediaStream;
+            }
+          }
+        } catch (err) {
+          console.log("Failed to select environment camera on iOS, using default:", err);
+          // Fall back to the stream we already have
+          setStream(mediaStream);
+          if (videoRef.current) {
+            videoRef.current.srcObject = mediaStream;
+          }
+        }
+      } else {
+        // Normal flow for non-iOS
+        setStream(mediaStream);
+        if (videoRef.current) {
+          videoRef.current.srcObject = mediaStream;
+        }
+      }
       
-      // Apply to video element
+      // Set up video element events
       if (videoRef.current) {
-        videoRef.current.srcObject = mediaStream;
-        
+        // For iOS we need to handle the play promise explicitly
         videoRef.current.onloadedmetadata = () => {
-          console.log("Video ready");
+          console.log("Video metadata loaded");
           setIsCameraReady(true);
-          videoRef.current?.play();
+          
+          // iOS requires user interaction for play()
+          const playPromise = videoRef.current?.play();
+          if (playPromise !== undefined) {
+            playPromise
+              .then(() => console.log("Video playback started successfully"))
+              .catch(err => console.error("Video playback was prevented:", err));
+          }
         };
       }
       
       // Fallback in case events don't fire
       setTimeout(() => {
-        setIsCameraReady(true);
-      }, 1000);
+        if (!isCameraReady) {
+          console.log("Setting camera ready via fallback timeout");
+          setIsCameraReady(true);
+        }
+      }, 2000);
       
     } catch (error) {
-      console.error("Camera error:", error);
+      console.error("Camera access error:", error);
       toast({
         title: "Camera Error",
-        description: "Could not access camera. Please check permissions.",
+        description: "Could not access camera. Please check permissions and make sure no other app is using your camera.",
         variant: "destructive"
       });
     }
@@ -535,6 +611,15 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
                         const y = ((touch.clientY - rect.top) / rect.height) * 100;
                         setShapePosition({ x, y });
                       }
+                    }}
+                    // Additional touch handlers to ensure we handle all touch gestures
+                    onTouchMove={(e) => {
+                      // Prevent default to avoid scroll/zoom
+                      e.preventDefault();
+                    }}
+                    onTouchEnd={(e) => {
+                      // Prevent default touch actions
+                      e.preventDefault();
                     }}
                   ></div>
                   {/* Instructions hint */}
