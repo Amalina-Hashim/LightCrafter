@@ -1,7 +1,9 @@
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { LightContext } from "@/context/LightContext";
+import ARSelfieMode from "./ARSelfieMode";
 
 export default function ControlPanel() {
+  const [selfieMode, setSelfieMode] = useState(false);
   const { 
     isLightOn, 
     currentMode, 
@@ -15,6 +17,9 @@ export default function ControlPanel() {
 
   return (
     <div className="mt-auto z-10">
+      {/* AR Selfie Mode */}
+      {selfieMode && <ARSelfieMode isOpen={selfieMode} onClose={() => setSelfieMode(false)} />}
+      
       {/* Shape Selector */}
       <div className="overflow-x-auto hide-scrollbar px-4 py-3">
         <div className="flex space-x-4 justify-center">
@@ -130,25 +135,39 @@ export default function ControlPanel() {
           </button>
         </div>
         
-        {/* Color Picker */}
-        <div className="flex justify-center space-x-4 mb-6">
-          <button 
-            onClick={() => setActiveColor('gold')}
-            className={`color-btn w-8 h-8 rounded-full bg-yellow-500 border-2 hover:scale-110 transition ${currentColor === 'gold' ? 'border-white scale-125' : 'border-transparent'}`}
-            aria-label="Gold color"
-          ></button>
+        {/* Color Picker and AR Selfie Button */}
+        <div className="flex justify-between items-center mb-6 px-1">
+          <div className="flex space-x-3">
+            <button 
+              onClick={() => setActiveColor('gold')}
+              className={`color-btn w-8 h-8 rounded-full bg-yellow-500 border-2 hover:scale-110 transition ${currentColor === 'gold' ? 'border-white scale-125' : 'border-transparent'}`}
+              aria-label="Gold color"
+            ></button>
+            
+            <button 
+              onClick={() => setActiveColor('pink')}
+              className={`color-btn w-8 h-8 rounded-full bg-pink-500 border-2 hover:scale-110 transition ${currentColor === 'pink' ? 'border-white scale-125' : 'border-transparent'}`}
+              aria-label="Pink color"
+            ></button>
+            
+            <button 
+              onClick={() => setActiveColor('teal')}
+              className={`color-btn w-8 h-8 rounded-full bg-teal-500 border-2 hover:scale-110 transition ${currentColor === 'teal' ? 'border-white scale-125' : 'border-transparent'}`}
+              aria-label="Teal color"
+            ></button>
+          </div>
           
-          <button 
-            onClick={() => setActiveColor('pink')}
-            className={`color-btn w-8 h-8 rounded-full bg-pink-500 border-2 hover:scale-110 transition ${currentColor === 'pink' ? 'border-white scale-125' : 'border-transparent'}`}
-            aria-label="Pink color"
-          ></button>
-          
-          <button 
-            onClick={() => setActiveColor('teal')}
-            className={`color-btn w-8 h-8 rounded-full bg-teal-500 border-2 hover:scale-110 transition ${currentColor === 'teal' ? 'border-white scale-125' : 'border-transparent'}`}
-            aria-label="Teal color"
-          ></button>
+          {/* AR Selfie Button */}
+          <button
+            onClick={() => setSelfieMode(true)}
+            className="rounded-full bg-gray-800 hover:bg-gray-700 p-2 transition"
+            aria-label="Open AR Selfie mode"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"></path>
+              <circle cx="12" cy="13" r="3"></circle>
+            </svg>
+          </button>
         </div>
         
         {/* Main Toggle Button */}
