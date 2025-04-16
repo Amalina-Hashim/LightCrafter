@@ -25,6 +25,8 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [recordedVideoURL, setRecordedVideoURL] = useState<string | null>(null);
+  const [shapePosition, setShapePosition] = useState({ x: 50, y: 50 }); // Percentage values
+  const [isDraggingShape, setIsDraggingShape] = useState(false);
   
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -169,37 +171,36 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
   }, [isRecording]);
   
   const startRecording = useCallback(() => {
-    if (!stream) return;
+    if (!stream) {
+      toast({
+        title: "Camera Error",
+        description: "No camera stream available. Please restart the camera.",
+        variant: "destructive"
+      });
+      return;
+    }
     
     recordedChunksRef.current = [];
     setRecordingTime(0);
     
     try {
-      // Try different mime types as browsers have varying support
-      let mimeType = '';
-      const supportedTypes = [
-        'video/webm;codecs=vp9,opus',
-        'video/webm;codecs=vp8,opus',
-        'video/webm;codecs=h264,opus',
-        'video/webm',
-        'video/mp4'
-      ];
-      
-      for (const type of supportedTypes) {
-        if (MediaRecorder.isTypeSupported(type)) {
-          mimeType = type;
-          break;
-        }
-      }
-      
-      const mediaRecorder = mimeType 
-        ? new MediaRecorder(stream, { mimeType }) 
-        : new MediaRecorder(stream);
+      // Simplify to basic MediaRecorder for wider compatibility
+      const mediaRecorder = new MediaRecorder(stream);
       
       mediaRecorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
           recordedChunksRef.current.push(event.data);
+          console.log("Chunk recorded:", event.data.size);
         }
+      };
+      
+      mediaRecorder.onerror = (event) => {
+        console.error("MediaRecorder error:", event);
+        toast({
+          title: "Recording Error",
+          description: "An error occurred during recording.",
+          variant: "destructive"
+        });
       };
       
       mediaRecorder.onstop = () => {
@@ -212,16 +213,24 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
           return;
         }
         
-        const videoType = mimeType.split(';')[0] || 'video/webm';
-        const videoBlob = new Blob(recordedChunksRef.current, { type: videoType });
-        const videoUrl = URL.createObjectURL(videoBlob);
-        setRecordedVideoURL(videoUrl);
-        setIsRecording(false);
-        
-        toast({
-          title: "Recording complete",
-          description: "Your video is ready to save"
-        });
+        try {
+          const videoBlob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
+          const videoUrl = URL.createObjectURL(videoBlob);
+          setRecordedVideoURL(videoUrl);
+          setIsRecording(false);
+          
+          toast({
+            title: "Recording complete",
+            description: "Your video is ready to save"
+          });
+        } catch (error) {
+          console.error("Error creating video blob:", error);
+          toast({
+            title: "Processing Error",
+            description: "Could not process the recorded video.",
+            variant: "destructive"
+          });
+        }
       };
       
       // Update recording time every second
@@ -229,10 +238,12 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
         setRecordingTime(prevTime => prevTime + 1);
       }, 1000);
       
-      // Request more frequent data availability events
-      mediaRecorder.start(500); // Collect 500ms chunks
+      // Request very frequent data availability events
+      mediaRecorder.start(100); // Collect 100ms chunks
       mediaRecorderRef.current = mediaRecorder;
       setIsRecording(true);
+      
+      console.log("Recording started with MediaRecorder state:", mediaRecorder.state);
       
       toast({
         title: "Recording started",
@@ -445,56 +456,170 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
                   }}
                 ></div>
                 
-                {/* Shapes */}
-                <div className="absolute inset-0 flex items-center justify-center">
+                {/* Draggable Shapes */}
+                <div 
+                  className="absolute inset-0"
+                  onTouchStart={(e) => {
+                    if (!isRecording && !countdown) {
+                      setIsDraggingShape(true);
+                      // Update position based on touch
+                      const touch = e.touches[0];
+                      const container = containerRef.current;
+                      if (container) {
+                        const rect = container.getBoundingClientRect();
+                        const x = ((touch.clientX - rect.left) / rect.width) * 100;
+                        const y = ((touch.clientY - rect.top) / rect.height) * 100;
+                        setShapePosition({ x, y });
+                      }
+                    }
+                  }}
+                  onTouchMove={(e) => {
+                    if (isDraggingShape) {
+                      // Prevent scrolling when dragging
+                      e.preventDefault();
+                      // Update position based on touch
+                      const touch = e.touches[0];
+                      const container = containerRef.current;
+                      if (container) {
+                        const rect = container.getBoundingClientRect();
+                        const x = ((touch.clientX - rect.left) / rect.width) * 100;
+                        const y = ((touch.clientY - rect.top) / rect.height) * 100;
+                        setShapePosition({ x, y });
+                      }
+                    }
+                  }}
+                  onTouchEnd={() => {
+                    setIsDraggingShape(false);
+                  }}
+                  onMouseDown={(e) => {
+                    if (!isRecording && !countdown) {
+                      setIsDraggingShape(true);
+                      // Update position based on mouse
+                      const container = containerRef.current;
+                      if (container) {
+                        const rect = container.getBoundingClientRect();
+                        const x = ((e.clientX - rect.left) / rect.width) * 100;
+                        const y = ((e.clientY - rect.top) / rect.height) * 100;
+                        setShapePosition({ x, y });
+                      }
+                    }
+                  }}
+                  onMouseMove={(e) => {
+                    if (isDraggingShape) {
+                      // Update position based on mouse
+                      const container = containerRef.current;
+                      if (container) {
+                        const rect = container.getBoundingClientRect();
+                        const x = ((e.clientX - rect.left) / rect.width) * 100;
+                        const y = ((e.clientY - rect.top) / rect.height) * 100;
+                        setShapePosition({ x, y });
+                      }
+                    }
+                  }}
+                  onMouseUp={() => {
+                    setIsDraggingShape(false);
+                  }}
+                  onMouseLeave={() => {
+                    setIsDraggingShape(false);
+                  }}
+                >
+                  {/* Instructions hint */}
+                  {!isRecording && !capturedImage && !recordedVideoURL && !countdown && (
+                    <div className="absolute top-16 left-0 right-0 text-center animate-fade-in-out">
+                      <span className="bg-black bg-opacity-50 text-white px-3 py-1 rounded-full text-sm">
+                        Drag to move shape
+                      </span>
+                    </div>
+                  )}
+                  
                   {/* Star Shape */}
                   {currentShape === 'star' && (
-                    <svg 
-                      className={`${getShapeClassName()} w-1/2 h-1/2 opacity-70`}
-                      style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
-                      viewBox="0 0 24 24" 
-                      fill={shadowColor}
+                    <div 
+                      className="absolute pointer-events-none"
+                      style={{ 
+                        left: `${shapePosition.x}%`, 
+                        top: `${shapePosition.y}%`, 
+                        transform: 'translate(-50%, -50%)',
+                        cursor: isDraggingShape ? 'grabbing' : 'grab'
+                      }}
                     >
-                      <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" />
-                    </svg>
+                      <svg 
+                        className={`${getShapeClassName()} w-32 h-32 sm:w-40 sm:h-40 md:w-48 md:h-48 opacity-70`}
+                        style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
+                        viewBox="0 0 24 24" 
+                        fill={shadowColor}
+                      >
+                        <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" />
+                      </svg>
+                    </div>
                   )}
                   
                   {/* Moon Shape */}
                   {currentShape === 'moon' && (
-                    <svg 
-                      className={`${getShapeClassName()} w-1/2 h-1/2 opacity-70`}
-                      style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
-                      viewBox="0 0 24 24" 
-                      fill={shadowColor}
+                    <div 
+                      className="absolute pointer-events-none"
+                      style={{ 
+                        left: `${shapePosition.x}%`, 
+                        top: `${shapePosition.y}%`, 
+                        transform: 'translate(-50%, -50%)',
+                        cursor: isDraggingShape ? 'grabbing' : 'grab'
+                      }}
                     >
-                      <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm0 18c-4.4 0-8-3.6-8-8s3.6-8 8-8 8 3.6 8 8-3.6 8-8 8z" />
-                      <path d="M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z" />
-                    </svg>
+                      <svg 
+                        className={`${getShapeClassName()} w-32 h-32 sm:w-40 sm:h-40 md:w-48 md:h-48 opacity-70`}
+                        style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
+                        viewBox="0 0 24 24" 
+                        fill={shadowColor}
+                      >
+                        <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm0 18c-4.4 0-8-3.6-8-8s3.6-8 8-8 8 3.6 8 8-3.6 8-8 8z" />
+                        <path d="M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z" />
+                      </svg>
+                    </div>
                   )}
                   
                   {/* Orb Shape */}
                   {currentShape === 'orb' && (
-                    <svg 
-                      className={`${getShapeClassName()} w-1/2 h-1/2 opacity-70`}
-                      style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
-                      viewBox="0 0 24 24" 
-                      fill={shadowColor}
+                    <div 
+                      className="absolute pointer-events-none"
+                      style={{ 
+                        left: `${shapePosition.x}%`, 
+                        top: `${shapePosition.y}%`, 
+                        transform: 'translate(-50%, -50%)',
+                        cursor: isDraggingShape ? 'grabbing' : 'grab'
+                      }}
                     >
-                      <circle cx="12" cy="12" r="10" />
-                    </svg>
+                      <svg 
+                        className={`${getShapeClassName()} w-32 h-32 sm:w-40 sm:h-40 md:w-48 md:h-48 opacity-70`}
+                        style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
+                        viewBox="0 0 24 24" 
+                        fill={shadowColor}
+                      >
+                        <circle cx="12" cy="12" r="10" />
+                      </svg>
+                    </div>
                   )}
                   
                   {/* Lotus Shape */}
                   {currentShape === 'lotus' && (
-                    <svg 
-                      className={`${getShapeClassName()} w-1/2 h-1/2 opacity-70`}
-                      style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
-                      viewBox="0 0 24 24" 
-                      fill={shadowColor}
+                    <div 
+                      className="absolute pointer-events-none"
+                      style={{ 
+                        left: `${shapePosition.x}%`, 
+                        top: `${shapePosition.y}%`, 
+                        transform: 'translate(-50%, -50%)',
+                        cursor: isDraggingShape ? 'grabbing' : 'grab'
+                      }}
                     >
-                      <path d="M12 2C14.5 4 17 4.5 20 4C19.5 7 20 9.5 22 12C20 14.5 19.5 17 20 20C17 19.5 14.5 20 12 22C9.5 20 7 19.5 4 20C4.5 17 4 14.5 2 12C4 9.5 4.5 7 4 4C7 4.5 9.5 4 12 2Z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </svg>
+                      <svg 
+                        className={`${getShapeClassName()} w-32 h-32 sm:w-40 sm:h-40 md:w-48 md:h-48 opacity-70`}
+                        style={{ filter: `drop-shadow(0 0 20px ${shadowColor})` }}
+                        viewBox="0 0 24 24" 
+                        fill={shadowColor}
+                      >
+                        <path d="M12 2C14.5 4 17 4.5 20 4C19.5 7 20 9.5 22 12C20 14.5 19.5 17 20 20C17 19.5 14.5 20 12 22C9.5 20 7 19.5 4 20C4.5 17 4 14.5 2 12C4 9.5 4.5 7 4 4C7 4.5 9.5 4 12 2Z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    </div>
                   )}
                 </div>
                 
