@@ -10,6 +10,25 @@
   body {
     @apply font-sans antialiased bg-background text-foreground;
   }
+  
+  /* Prevent zooming and selection for better mobile experience */
+  html, body, #root {
+    height: 100%;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    -khtml-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+  
+  body {
+    position: fixed;
+    width: 100%;
+    overflow-x: hidden;
+  }
 }
 
 /* Enhanced light projection styles */
@@ -22,5 +41,12 @@
   .projection-container {
     overflow: hidden;
     isolation: isolate;
+  }
+  
+  /* Fix for draggable shapes on mobile */
+  .shape-draggable {
+    cursor: move;
+    touch-action: none;
+    -webkit-user-drag: none;
   }
 }

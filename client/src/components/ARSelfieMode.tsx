@@ -66,21 +66,60 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
   
   const initCamera = async () => {
     try {
+      // Stop any existing stream
       if (stream) {
         stream.getTracks().forEach(track => track.stop());
       }
       
-      const cameraStream = await navigator.mediaDevices.getUserMedia({
+      console.log("Requesting camera with options:", { 
         video: { facingMode: cameraFacing },
-        audio: cameraMode === 'video',
+        audio: cameraMode === 'video'
       });
       
-      setStream(cameraStream);
+      // Request camera and microphone permissions separately for better compatibility
+      let videoStream;
+      try {
+        videoStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: cameraFacing },
+          audio: false
+        });
+        console.log("Video stream obtained:", videoStream);
+      } catch (err) {
+        console.error("Failed to get video stream:", err);
+        throw new Error("Could not access camera");
+      }
+      
+      let combinedStream = videoStream;
+      
+      // If in video mode, request audio separately and combine streams
+      if (cameraMode === 'video') {
+        try {
+          const audioStream = await navigator.mediaDevices.getUserMedia({
+            video: false,
+            audio: true
+          });
+          console.log("Audio stream obtained:", audioStream);
+          
+          // Combine video and audio tracks
+          const videoTracks = videoStream.getVideoTracks();
+          const audioTracks = audioStream.getAudioTracks();
+          
+          // Create a new MediaStream with both audio and video tracks
+          combinedStream = new MediaStream([...videoTracks, ...audioTracks]);
+          console.log("Combined stream created:", combinedStream);
+        } catch (audioErr) {
+          console.warn("Could not get audio, proceeding with video only:", audioErr);
+          // Continue with video only
+        }
+      }
+      
+      setStream(combinedStream);
       
       if (videoRef.current) {
-        videoRef.current.srcObject = cameraStream;
+        videoRef.current.srcObject = combinedStream;
         videoRef.current.onloadedmetadata = () => {
           setIsCameraReady(true);
+          console.log("Camera ready");
         };
       }
       
@@ -458,9 +497,20 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
                 
                 {/* Draggable Shapes */}
                 <div 
-                  className="absolute inset-0"
+                  className="absolute inset-0 touch-manipulation"
+                  onClick={(e) => {
+                    // Update position directly on click
+                    const container = containerRef.current;
+                    if (container && !isRecording && !countdown) {
+                      const rect = container.getBoundingClientRect();
+                      const x = ((e.clientX - rect.left) / rect.width) * 100;
+                      const y = ((e.clientY - rect.top) / rect.height) * 100;
+                      setShapePosition({ x, y });
+                    }
+                  }}
                   onTouchStart={(e) => {
                     if (!isRecording && !countdown) {
+                      e.preventDefault(); // Prevent scrolling
                       setIsDraggingShape(true);
                       // Update position based on touch
                       const touch = e.touches[0];
@@ -475,8 +525,7 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
                   }}
                   onTouchMove={(e) => {
                     if (isDraggingShape) {
-                      // Prevent scrolling when dragging
-                      e.preventDefault();
+                      e.preventDefault(); // Prevent scrolling
                       // Update position based on touch
                       const touch = e.touches[0];
                       const container = containerRef.current;
@@ -488,9 +537,11 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
                       }
                     }
                   }}
-                  onTouchEnd={() => {
+                  onTouchEnd={(e) => {
+                    e.preventDefault();
                     setIsDraggingShape(false);
                   }}
+                  // Mouse events work better on desktop and some mobile browsers
                   onMouseDown={(e) => {
                     if (!isRecording && !countdown) {
                       setIsDraggingShape(true);
@@ -535,7 +586,7 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
                   {/* Star Shape */}
                   {currentShape === 'star' && (
                     <div 
-                      className="absolute pointer-events-none"
+                      className="absolute pointer-events-none shape-draggable"
                       style={{ 
                         left: `${shapePosition.x}%`, 
                         top: `${shapePosition.y}%`, 
