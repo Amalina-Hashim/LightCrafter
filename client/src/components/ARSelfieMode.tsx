@@ -82,10 +82,12 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
       // Reset camera state
       setIsCameraReady(false);
 
-      // Basic constraints - keep it simple
-      console.log("Requesting camera access...");
+      // Configure camera facing correctly
+      console.log(`Requesting camera access with facing mode: ${cameraFacing}`);
       const mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: true,
+        video: {
+          facingMode: cameraFacing, // Use the cameraFacing state to control camera selection
+        },
         audio: cameraMode === 'video'
       });
       
@@ -204,13 +206,35 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
     setRecordingTime(0);
     
     try {
-      // Simplify to basic MediaRecorder for wider compatibility
-      const mediaRecorder = new MediaRecorder(stream);
+      // Try to work with more specific MIME types for better compatibility
+      // Especially on mobile devices
+      let options;
+      if (MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')) {
+        options = { mimeType: 'video/webm;codecs=vp9,opus' };
+        console.log("Using vp9 codec");
+      } else if (MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')) {
+        options = { mimeType: 'video/webm;codecs=vp8,opus' };
+        console.log("Using vp8 codec");
+      } else if (MediaRecorder.isTypeSupported('video/webm')) {
+        options = { mimeType: 'video/webm' };
+        console.log("Using webm container");
+      } else if (MediaRecorder.isTypeSupported('video/mp4')) {
+        // Try mp4 for iOS support
+        options = { mimeType: 'video/mp4' };
+        console.log("Using mp4 container");
+      } else {
+        // Fall back to default options
+        options = {};
+        console.log("Using default recorder options");
+      }
       
+      const mediaRecorder = new MediaRecorder(stream, options);
+      
+      // Ensure frequent data capture for mobile
       mediaRecorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
           recordedChunksRef.current.push(event.data);
-          console.log("Chunk recorded:", event.data.size);
+          console.log("Recorded chunk of size:", event.data.size);
         }
       };
       
@@ -218,7 +242,7 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
         console.error("MediaRecorder error:", event);
         toast({
           title: "Recording Error",
-          description: "An error occurred during recording.",
+          description: "Could not record video. Please try again.",
           variant: "destructive"
         });
       };
@@ -234,7 +258,11 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
         }
         
         try {
-          const videoBlob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
+          // Determine the best MIME type for the blob
+          const mimeType = mediaRecorder.mimeType || 'video/webm';
+          console.log("Creating blob with type:", mimeType);
+          
+          const videoBlob = new Blob(recordedChunksRef.current, { type: mimeType });
           const videoUrl = URL.createObjectURL(videoBlob);
           setRecordedVideoURL(videoUrl);
           setIsRecording(false);
@@ -258,8 +286,8 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
         setRecordingTime(prevTime => prevTime + 1);
       }, 1000);
       
-      // Request very frequent data availability events
-      mediaRecorder.start(100); // Collect 100ms chunks
+      // Use smaller time slices for mobile
+      mediaRecorder.start(250); // Collect chunks more frequently for mobile
       mediaRecorderRef.current = mediaRecorder;
       setIsRecording(true);
       
@@ -483,13 +511,28 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
                     className="absolute inset-0 z-10"
                     style={{ touchAction: 'none' }}
                     onClick={(e) => {
-                      // Just move shape to clicked position
+                      // Move shape to clicked position (for desktop)
                       const container = containerRef.current;
                       if (container && !isRecording && !countdown) {
                         console.log("Shape position updated via click");
                         const rect = container.getBoundingClientRect();
                         const x = ((e.clientX - rect.left) / rect.width) * 100;
                         const y = ((e.clientY - rect.top) / rect.height) * 100;
+                        setShapePosition({ x, y });
+                      }
+                    }}
+                    onTouchStart={(e) => {
+                      // For mobile - use touch events
+                      const container = containerRef.current;
+                      if (container && !isRecording && !countdown) {
+                        // Prevent default to stop zoom/scroll behaviors on mobile
+                        e.preventDefault();
+                        console.log("Shape position updated via touch");
+                        
+                        const touch = e.touches[0];
+                        const rect = container.getBoundingClientRect();
+                        const x = ((touch.clientX - rect.left) / rect.width) * 100;
+                        const y = ((touch.clientY - rect.top) / rect.height) * 100;
                         setShapePosition({ x, y });
                       }
                     }}
