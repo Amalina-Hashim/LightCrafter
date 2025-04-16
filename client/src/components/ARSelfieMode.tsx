@@ -46,13 +46,38 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
   // Initialize camera 
   useEffect(() => {
     if (isOpen) {
-      initCamera();
+      console.log("Modal opened, preparing camera");
+      // iOS Safari requires a slight delay and special handling
+      setTimeout(() => {
+        initCamera();
+      }, 500);
+      
+      // Extra iOS handling - add user interaction requirement
+      const handleUserInteraction = () => {
+        console.log("User interaction detected, ensuring camera is initialized");
+        if (!isCameraReady && videoRef.current) {
+          console.log("Attempting to initialize camera after user interaction");
+          initCamera();
+          // Try to play video after user interaction (iOS requires this)
+          videoRef.current.play().catch(err => {
+            console.warn("Could not autoplay after user interaction:", err);
+          });
+        }
+      };
+      
+      // Add listeners for user interaction
+      document.addEventListener('touchstart', handleUserInteraction, { once: true });
+      document.addEventListener('click', handleUserInteraction, { once: true });
     }
     
     // Clean up on component unmount or close
     return () => {
+      console.log("Cleaning up camera resources");
       if (stream) {
-        stream.getTracks().forEach(track => track.stop());
+        stream.getTracks().forEach(track => {
+          console.log("Stopping track:", track.kind, track.label);
+          track.stop();
+        });
         setStream(null);
         setIsCameraReady(false);
       }
@@ -69,6 +94,10 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
       if (recordedVideoURL) {
         URL.revokeObjectURL(recordedVideoURL);
       }
+      
+      // Remove any lingering event listeners
+      document.removeEventListener('touchstart', () => {});
+      document.removeEventListener('click', () => {});
     };
   }, [isOpen]);
   
@@ -582,7 +611,7 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
                 
                 {/* Simple Shape Control */}
                 <div className="absolute inset-0">
-                  {/* Simple touch overlay - better for mobile */}
+                  {/* Enhanced touch and drag overlay for iOS and mobile */}
                   <div 
                     className="absolute inset-0 z-10"
                     style={{ touchAction: 'none' }}
@@ -601,9 +630,12 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
                       // For mobile - use touch events
                       const container = containerRef.current;
                       if (container && !isRecording && !countdown) {
-                        // Prevent default to stop zoom/scroll behaviors on mobile
+                        // iOS requires this to be explicitly prevented
                         e.preventDefault();
-                        console.log("Shape position updated via touch");
+                        e.stopPropagation();
+                        
+                        console.log("Shape touch started at:", e.touches[0].clientX, e.touches[0].clientY);
+                        setIsDraggingShape(true);
                         
                         const touch = e.touches[0];
                         const rect = container.getBoundingClientRect();
@@ -612,14 +644,29 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
                         setShapePosition({ x, y });
                       }
                     }}
-                    // Additional touch handlers to ensure we handle all touch gestures
                     onTouchMove={(e) => {
-                      // Prevent default to avoid scroll/zoom
-                      e.preventDefault();
+                      // Update position during drag for iOS
+                      const container = containerRef.current;
+                      if (container && isDraggingShape && !isRecording && !countdown) {
+                        // Critical for iOS
+                        e.preventDefault();
+                        e.stopPropagation();
+                        
+                        const touch = e.touches[0];
+                        const rect = container.getBoundingClientRect();
+                        const x = ((touch.clientX - rect.left) / rect.width) * 100;
+                        const y = ((touch.clientY - rect.top) / rect.height) * 100;
+                        
+                        console.log("Shape dragging to:", x, y);
+                        setShapePosition({ x, y });
+                      }
                     }}
                     onTouchEnd={(e) => {
-                      // Prevent default touch actions
+                      // End drag
                       e.preventDefault();
+                      e.stopPropagation();
+                      console.log("Shape touch ended");
+                      setIsDraggingShape(false);
                     }}
                   ></div>
                   {/* Instructions hint */}
