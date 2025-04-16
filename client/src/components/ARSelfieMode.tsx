@@ -5,6 +5,14 @@ import { createPortal } from 'react-dom';
 import html2canvas from 'html2canvas';
 import { useToast } from '@/hooks/use-toast';
 
+// Debug helper
+const DEBUG = true;
+const logDebug = (message: string, ...args: any[]) => {
+  if (DEBUG) {
+    console.log(`[ARSelfieMode] ${message}`, ...args);
+  }
+};
+
 interface ARSelfieModeProps {
   isOpen: boolean;
   onClose: () => void;
@@ -66,76 +74,84 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
   
   const initCamera = async () => {
     try {
+      logDebug("Initializing camera");
       // Stop any existing stream
       if (stream) {
-        stream.getTracks().forEach(track => track.stop());
-      }
-      
-      console.log("Requesting camera with options:", { 
-        video: { facingMode: cameraFacing },
-        audio: cameraMode === 'video'
-      });
-      
-      // Request camera and microphone permissions separately for better compatibility
-      let videoStream;
-      try {
-        videoStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: cameraFacing },
-          audio: false
+        logDebug("Stopping existing stream tracks");
+        stream.getTracks().forEach(track => {
+          track.stop();
+          logDebug(`Stopped track: ${track.kind}`);
         });
-        console.log("Video stream obtained:", videoStream);
-      } catch (err) {
-        console.error("Failed to get video stream:", err);
-        throw new Error("Could not access camera");
       }
       
-      let combinedStream = videoStream;
+      // Reset camera state
+      setIsCameraReady(false);
       
-      // If in video mode, request audio separately and combine streams
-      if (cameraMode === 'video') {
-        try {
-          const audioStream = await navigator.mediaDevices.getUserMedia({
-            video: false,
-            audio: true
-          });
-          console.log("Audio stream obtained:", audioStream);
-          
-          // Combine video and audio tracks
-          const videoTracks = videoStream.getVideoTracks();
-          const audioTracks = audioStream.getAudioTracks();
-          
-          // Create a new MediaStream with both audio and video tracks
-          combinedStream = new MediaStream([...videoTracks, ...audioTracks]);
-          console.log("Combined stream created:", combinedStream);
-        } catch (audioErr) {
-          console.warn("Could not get audio, proceeding with video only:", audioErr);
-          // Continue with video only
-        }
-      }
+      const constraints = {
+        video: { 
+          facingMode: cameraFacing,
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: cameraMode === 'video'
+      };
       
-      setStream(combinedStream);
+      logDebug("Requesting media with constraints:", constraints);
       
+      // Use a simpler approach - request video and audio together if needed
+      const newStream = await navigator.mediaDevices.getUserMedia(constraints);
+      logDebug("Media stream obtained:", newStream.getTracks().map(t => t.kind));
+      
+      // Set the stream in state
+      setStream(newStream);
+      
+      // Set video element source
       if (videoRef.current) {
-        videoRef.current.srcObject = combinedStream;
+        logDebug("Setting video source object");
+        videoRef.current.srcObject = newStream;
+        
+        // Use both event handlers for better browser compatibility
         videoRef.current.onloadedmetadata = () => {
+          logDebug("Video metadata loaded");
           setIsCameraReady(true);
-          console.log("Camera ready");
+          
+          // Try to play the video immediately
+          videoRef.current?.play().then(() => {
+            logDebug("Video playback started");
+          }).catch(err => {
+            logDebug("Error starting video playback:", err);
+          });
         };
+        
+        videoRef.current.oncanplay = () => {
+          logDebug("Video can play event");
+          setIsCameraReady(true);
+        };
+      } else {
+        logDebug("Warning: Video element reference is null");
       }
       
-      // If previous video was recorded, discard it when switching cameras
+      // Clean up old video
       if (recordedVideoURL) {
         URL.revokeObjectURL(recordedVideoURL);
         setRecordedVideoURL(null);
       }
+      
+      // Add a timeout fallback in case onloadedmetadata doesn't fire
+      setTimeout(() => {
+        if (!isCameraReady) {
+          logDebug("Fallback: Setting camera ready after timeout");
+          setIsCameraReady(true);
+        }
+      }, 2000);
+      
     } catch (error) {
-      console.error('Error accessing camera:', error);
+      logDebug("Camera initialization error:", error);
       toast({
         title: "Camera Access Error",
-        description: "Could not access your camera. Please check permissions.",
+        description: "Could not access your camera. Please check permissions and try restarting the app.",
         variant: "destructive"
       });
-      onClose();
     }
   };
   
@@ -495,85 +511,24 @@ export default function ARSelfieMode({ isOpen, onClose }: ARSelfieModeProps) {
                   }}
                 ></div>
                 
-                {/* Draggable Shapes */}
-                <div 
-                  className="absolute inset-0 touch-manipulation"
-                  onClick={(e) => {
-                    // Update position directly on click
-                    const container = containerRef.current;
-                    if (container && !isRecording && !countdown) {
-                      const rect = container.getBoundingClientRect();
-                      const x = ((e.clientX - rect.left) / rect.width) * 100;
-                      const y = ((e.clientY - rect.top) / rect.height) * 100;
-                      setShapePosition({ x, y });
-                    }
-                  }}
-                  onTouchStart={(e) => {
-                    if (!isRecording && !countdown) {
-                      e.preventDefault(); // Prevent scrolling
-                      setIsDraggingShape(true);
-                      // Update position based on touch
-                      const touch = e.touches[0];
+                {/* Simple Shape Control */}
+                <div className="absolute inset-0">
+                  {/* Simple touch overlay - better for mobile */}
+                  <div 
+                    className="absolute inset-0 z-10"
+                    style={{ touchAction: 'none' }}
+                    onClick={(e) => {
+                      // Just move shape to clicked position
                       const container = containerRef.current;
-                      if (container) {
-                        const rect = container.getBoundingClientRect();
-                        const x = ((touch.clientX - rect.left) / rect.width) * 100;
-                        const y = ((touch.clientY - rect.top) / rect.height) * 100;
-                        setShapePosition({ x, y });
-                      }
-                    }
-                  }}
-                  onTouchMove={(e) => {
-                    if (isDraggingShape) {
-                      e.preventDefault(); // Prevent scrolling
-                      // Update position based on touch
-                      const touch = e.touches[0];
-                      const container = containerRef.current;
-                      if (container) {
-                        const rect = container.getBoundingClientRect();
-                        const x = ((touch.clientX - rect.left) / rect.width) * 100;
-                        const y = ((touch.clientY - rect.top) / rect.height) * 100;
-                        setShapePosition({ x, y });
-                      }
-                    }
-                  }}
-                  onTouchEnd={(e) => {
-                    e.preventDefault();
-                    setIsDraggingShape(false);
-                  }}
-                  // Mouse events work better on desktop and some mobile browsers
-                  onMouseDown={(e) => {
-                    if (!isRecording && !countdown) {
-                      setIsDraggingShape(true);
-                      // Update position based on mouse
-                      const container = containerRef.current;
-                      if (container) {
+                      if (container && !isRecording && !countdown) {
+                        logDebug("Shape position updated via click");
                         const rect = container.getBoundingClientRect();
                         const x = ((e.clientX - rect.left) / rect.width) * 100;
                         const y = ((e.clientY - rect.top) / rect.height) * 100;
                         setShapePosition({ x, y });
                       }
-                    }
-                  }}
-                  onMouseMove={(e) => {
-                    if (isDraggingShape) {
-                      // Update position based on mouse
-                      const container = containerRef.current;
-                      if (container) {
-                        const rect = container.getBoundingClientRect();
-                        const x = ((e.clientX - rect.left) / rect.width) * 100;
-                        const y = ((e.clientY - rect.top) / rect.height) * 100;
-                        setShapePosition({ x, y });
-                      }
-                    }
-                  }}
-                  onMouseUp={() => {
-                    setIsDraggingShape(false);
-                  }}
-                  onMouseLeave={() => {
-                    setIsDraggingShape(false);
-                  }}
-                >
+                    }}
+                  ></div>
                   {/* Instructions hint */}
                   {!isRecording && !capturedImage && !recordedVideoURL && !countdown && (
                     <div className="absolute top-16 left-0 right-0 text-center animate-fade-in-out">
