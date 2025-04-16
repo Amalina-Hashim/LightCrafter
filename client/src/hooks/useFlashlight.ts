@@ -1,11 +1,16 @@
 import { useState, useEffect, useRef } from 'react';
 import { useToast } from '@/hooks/use-toast';
+import { LightMode } from '@/types';
 
 export default function useFlashlight() {
   const [hasFlashlight, setHasFlashlight] = useState(false);
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [mediaStream, setMediaStream] = useState<MediaStream | null>(null);
+  const [isPulsing, setIsPulsing] = useState(false);
+  const [currentMode, setCurrentMode] = useState<LightMode>('warm-glow');
   const mediaStreamRef = useRef<MediaStream | null>(null);
+  const pulseIntervalRef = useRef<number | null>(null);
+  const videoTrackRef = useRef<MediaStreamTrack | null>(null);
   const { toast } = useToast();
 
   // Check if the device supports flashlight
@@ -24,11 +29,15 @@ export default function useFlashlight() {
     
     checkFlashlightSupport();
     
-    // Clean up media stream on unmount
+    // Clean up media stream and intervals on unmount
     return () => {
       if (mediaStreamRef.current) {
         const tracks = mediaStreamRef.current.getTracks();
         tracks.forEach(track => track.stop());
+      }
+      
+      if (pulseIntervalRef.current) {
+        window.clearInterval(pulseIntervalRef.current);
       }
     };
   }, [toast]);
@@ -44,6 +53,7 @@ export default function useFlashlight() {
       });
       
       const track = stream.getVideoTracks()[0];
+      videoTrackRef.current = track;
       const capabilities = track.getCapabilities();
       
       if (capabilities && 'torch' in capabilities) {
@@ -81,6 +91,8 @@ export default function useFlashlight() {
   };
   
   const turnOffFlashlight = () => {
+    stopPulsingLight();
+    
     if (mediaStream) {
       try {
         const track = mediaStream.getVideoTracks()[0];
@@ -90,8 +102,21 @@ export default function useFlashlight() {
         stopMediaTracks(mediaStream);
         setMediaStream(null);
         mediaStreamRef.current = null;
+        videoTrackRef.current = null;
       } catch (error) {
         console.error('Error turning off flashlight:', error);
+      }
+    }
+  };
+
+  const toggleTorch = async (state: boolean) => {
+    if (videoTrackRef.current) {
+      try {
+        await videoTrackRef.current.applyConstraints({
+          advanced: [{ torch: state }]
+        });
+      } catch (error) {
+        console.error('Error toggling torch:', error);
       }
     }
   };
@@ -100,10 +125,70 @@ export default function useFlashlight() {
     stream.getTracks().forEach(track => track.stop());
   };
 
+  const startPulsingLight = (mode: LightMode) => {
+    setCurrentMode(mode);
+    setIsPulsing(true);
+    
+    // Clear any existing interval
+    if (pulseIntervalRef.current) {
+      window.clearInterval(pulseIntervalRef.current);
+    }
+    
+    // Set up pulsing pattern based on mode
+    if (mode === 'memory-pulse') {
+      // Slow, gentle pulsing
+      pulseIntervalRef.current = window.setInterval(() => {
+        toggleTorch(false).then(() => {
+          setTimeout(() => toggleTorch(true), 300);
+        });
+      }, 2000);
+    } else if (mode === 'color-cycle') {
+      // Faster, rhythmic pattern
+      let count = 0;
+      pulseIntervalRef.current = window.setInterval(() => {
+        // Create a pattern: on-off-on-off-on-long pause
+        if (count % 5 === 0) {
+          toggleTorch(false).then(() => {
+            setTimeout(() => toggleTorch(true), 700);
+          });
+        } else {
+          toggleTorch(false).then(() => {
+            setTimeout(() => toggleTorch(true), 100);
+          });
+        }
+        count++;
+      }, 800);
+    } else if (mode === 'warm-glow') {
+      // Subtle, barely noticeable pulsing
+      pulseIntervalRef.current = window.setInterval(() => {
+        toggleTorch(false).then(() => {
+          setTimeout(() => toggleTorch(true), 100);
+        });
+      }, 5000);
+    }
+    // For 'shine-to-share', no pulsing needed
+  };
+
+  const stopPulsingLight = () => {
+    setIsPulsing(false);
+    if (pulseIntervalRef.current) {
+      window.clearInterval(pulseIntervalRef.current);
+      pulseIntervalRef.current = null;
+    }
+    
+    // Make sure torch is on when we stop pulsing
+    if (videoTrackRef.current) {
+      toggleTorch(true);
+    }
+  };
+
   return {
     hasFlashlight,
     permissionDenied,
+    isPulsing,
     requestCameraPermission,
-    turnOffFlashlight
+    turnOffFlashlight,
+    startPulsingLight,
+    stopPulsingLight
   };
 }

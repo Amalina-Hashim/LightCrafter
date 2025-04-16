@@ -1,8 +1,9 @@
-import { useContext, useState } from "react";
+import { useContext, useState, useEffect } from "react";
 import { LightContext } from "@/context/LightContext";
 import ShapeOverlay from "./ShapeOverlay";
 import { createPortal } from "react-dom";
 import { useToast } from "@/hooks/use-toast";
+import useWakeLock from "@/hooks/useWakeLock";
 
 export default function LightDisplay() {
   const { toast } = useToast();
@@ -14,12 +15,31 @@ export default function LightDisplay() {
     turnOnLight,
     showPermissionDialog,
     closePermissionDialog,
-    activateScreenLight
+    activateScreenLight,
+    isPulsing
   } = useContext(LightContext);
+  
+  // Keep screen awake when light is on
+  useWakeLock(isLightOn);
   
   const [showStatusMessage, setShowStatusMessage] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [flashEffect, setFlashEffect] = useState(false);
+  
+  // Display pulsing status when flashlight is pulsing
+  useEffect(() => {
+    if (isPulsing && isLightOn) {
+      setShowStatusMessage(true);
+      setStatusMessage(`${currentMode.replace('-', ' ')} mode active`);
+      
+      // Hide the message after 3 seconds
+      const timer = setTimeout(() => {
+        setShowStatusMessage(false);
+      }, 3000);
+      
+      return () => clearTimeout(timer);
+    }
+  }, [isPulsing, isLightOn, currentMode]);
 
   const handleGrantPermission = () => {
     closePermissionDialog();

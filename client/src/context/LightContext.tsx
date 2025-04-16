@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useState, useCallback } from 'react';
+import { createContext, ReactNode, useState, useCallback, useEffect } from 'react';
 import { LightMode, ShapeType, ColorTheme, LightContextType } from '@/types';
 import { COLOR_VALUES } from '@/utils/constants';
 import useFlashlight from '@/hooks/useFlashlight';
@@ -11,6 +11,7 @@ export const LightContext = createContext<LightContextType>({
   currentColor: 'gold',
   colorValues: COLOR_VALUES,
   showPermissionDialog: false,
+  isPulsing: false,
   toggleLight: () => {},
   turnOnLight: async () => {},
   turnOffLight: () => {},
@@ -31,8 +32,23 @@ export function LightProvider({ children }: Props) {
   const [currentShape, setCurrentShape] = useState<ShapeType>('star');
   const [currentColor, setCurrentColor] = useState<ColorTheme>('gold');
   const [showPermissionDialog, setShowPermissionDialog] = useState(false);
-  const { hasFlashlight, permissionDenied, requestCameraPermission, turnOffFlashlight } = useFlashlight();
+  const { 
+    hasFlashlight, 
+    permissionDenied, 
+    isPulsing,
+    requestCameraPermission, 
+    turnOffFlashlight,
+    startPulsingLight,
+    stopPulsingLight
+  } = useFlashlight();
   const { toast } = useToast();
+
+  // When mode changes, update flashlight pulsing pattern if light is on
+  useEffect(() => {
+    if (isLightOn && hasFlashlight && !permissionDenied) {
+      startPulsingLight(currentMode);
+    }
+  }, [currentMode, isLightOn, hasFlashlight, permissionDenied, startPulsingLight]);
 
   const activateScreenLight = useCallback(() => {
     setIsLightOn(true);
@@ -48,6 +64,8 @@ export function LightProvider({ children }: Props) {
       const flashlightSuccess = await requestCameraPermission();
       if (flashlightSuccess) {
         setIsLightOn(true);
+        // Start pulsing with current mode
+        startPulsingLight(currentMode);
         toast({
           title: "Flashlight activated!",
           duration: 2000
@@ -58,7 +76,7 @@ export function LightProvider({ children }: Props) {
     } else {
       activateScreenLight();
     }
-  }, [hasFlashlight, permissionDenied, requestCameraPermission, activateScreenLight, toast]);
+  }, [hasFlashlight, permissionDenied, requestCameraPermission, activateScreenLight, toast, startPulsingLight, currentMode]);
 
   const toggleLight = useCallback(() => {
     if (isLightOn) {
@@ -74,7 +92,12 @@ export function LightProvider({ children }: Props) {
 
   const setActiveMode = useCallback((mode: LightMode) => {
     setCurrentMode(mode);
-  }, []);
+    // If flashlight is already on, update the pulsing pattern
+    if (isLightOn && hasFlashlight && !permissionDenied) {
+      stopPulsingLight();
+      setTimeout(() => startPulsingLight(mode), 100);
+    }
+  }, [isLightOn, hasFlashlight, permissionDenied, stopPulsingLight, startPulsingLight]);
 
   const setActiveShape = useCallback((shape: ShapeType) => {
     setCurrentShape(shape);
@@ -95,6 +118,7 @@ export function LightProvider({ children }: Props) {
     currentColor,
     colorValues: COLOR_VALUES,
     showPermissionDialog,
+    isPulsing,
     toggleLight,
     turnOnLight,
     turnOffLight,

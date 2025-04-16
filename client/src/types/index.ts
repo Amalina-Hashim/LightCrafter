@@ -19,6 +19,7 @@ export interface LightContextType {
   currentColor: ColorTheme;
   colorValues: ColorValues;
   showPermissionDialog: boolean;
+  isPulsing: boolean;
   toggleLight: () => void;
   turnOnLight: () => Promise<void>;
   turnOffLight: () => void;
