@@ -877,13 +877,61 @@ export default function ARSelfieMode({
                       className="absolute inset-0 z-10"
                       style={{ touchAction: 'none' }}
                       onClick={(e) => {
-                        // Move shape to clicked position (for desktop)
+                        // Move shape to clicked position (more reliable on iOS)
                         const container = containerRef.current;
                         if (container && !isRecording && !countdown) {
-                          console.log("Shape position updated via click");
+                          console.log("🔄 [DRAG-CLICK] Position update via click");
                           const rect = container.getBoundingClientRect();
                           const x = ((e.clientX - rect.left) / rect.width) * 100;
                           const y = ((e.clientY - rect.top) / rect.height) * 100;
+                          
+                          // For iOS: Directly update DOM for immediate feedback
+                          if (isIOS) {
+                            try {
+                              console.log("🔄 [DRAG-CLICK] Direct DOM update for iOS");
+                              const allShapes = document.querySelectorAll('.shape-draggable');
+                              allShapes.forEach(el => {
+                                if (el instanceof HTMLElement) {
+                                  el.style.left = `${x}%`;
+                                  el.style.top = `${y}%`;
+                                }
+                              });
+                              
+                              // Visual feedback for tap (iOS specific)
+                              const feedback = document.createElement('div');
+                              feedback.style.position = 'absolute';
+                              feedback.style.left = `${e.clientX - 20}px`;
+                              feedback.style.top = `${e.clientY - 20}px`;
+                              feedback.style.width = '40px';
+                              feedback.style.height = '40px';
+                              feedback.style.borderRadius = '50%';
+                              feedback.style.backgroundColor = 'rgba(255,255,255,0.3)';
+                              feedback.style.transform = 'scale(0)';
+                              feedback.style.transition = 'transform 0.3s ease-out, opacity 0.3s ease-out';
+                              feedback.style.opacity = '1';
+                              feedback.style.zIndex = '9999';
+                              feedback.style.pointerEvents = 'none';
+                              
+                              document.body.appendChild(feedback);
+                              
+                              // Animate the feedback
+                              setTimeout(() => {
+                                feedback.style.transform = 'scale(1)';
+                                setTimeout(() => {
+                                  feedback.style.opacity = '0';
+                                  setTimeout(() => {
+                                    if (document.body.contains(feedback)) {
+                                      document.body.removeChild(feedback);
+                                    }
+                                  }, 300);
+                                }, 200);
+                              }, 10);
+                            } catch (err) {
+                              console.error("🔄 [DRAG-CLICK] Error updating DOM:", err);
+                            }
+                          }
+                          
+                          // Update React state
                           setShapePosition({ x, y });
                         }
                       }}
