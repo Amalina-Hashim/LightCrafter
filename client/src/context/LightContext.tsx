@@ -4,7 +4,9 @@ import { COLOR_VALUES } from '@/utils/constants';
 import useFlashlight from '@/hooks/useFlashlight';
 import { useToast } from '@/hooks/use-toast';
 
-export const LightContext = createContext<LightContextType>({
+// Fix for Fast Refresh compatibility - use a variable name that matches the file
+// Create the context with default values
+const LightContext = createContext<LightContextType>({
   isLightOn: false,
   currentMode: 'warm-glow',
   currentShape: 'star',
@@ -26,7 +28,7 @@ interface Props {
   children: ReactNode;
 }
 
-export function LightProvider({ children }: Props) {
+function LightProvider({ children }: Props) {
   const [isLightOn, setIsLightOn] = useState(false);
   const [currentMode, setCurrentMode] = useState<LightMode>('warm-glow');
   const [currentShape, setCurrentShape] = useState<ShapeType>('star');
@@ -135,3 +137,6 @@ export function LightProvider({ children }: Props) {
     </LightContext.Provider>
   );
 }
+
+// Export both context and provider for use throughout the app
+export { LightContext, LightProvider };

@@ -7,8 +7,13 @@ interface TorchCapability {
   torch: boolean;
 }
 
+interface FillLightCapability {
+  fillLightMode: string;
+}
+
+// Extended constraint types to support both standard torch and alternative methods
 interface ExtendedTrackConstraints extends MediaTrackConstraintSet {
-  advanced?: TorchCapability[];
+  advanced?: (TorchCapability | FillLightCapability)[];
 }
 
 export default function useFlashlight() {
@@ -180,9 +185,11 @@ export default function useFlashlight() {
           // Try fillLight as a fallback (for some Android devices)
           else if (capabilities && 'fillLightMode' in capabilities) {
             console.log("🔦 [FLASH] Trying fillLightMode for Android");
-            await track.applyConstraints({
-              advanced: [{ fillLightMode: 'flash' }]
-            } as MediaTrackConstraints);
+            // Use a more thorough type assertion to handle fillLightMode
+            const fillLightConstraint = {
+              advanced: [{ fillLightMode: 'flash' } as FillLightCapability]
+            };
+            await track.applyConstraints(fillLightConstraint as unknown as MediaTrackConstraints);
             console.log("🔦 [FLASH] Android fillLightMode activated");
           } 
           // Last resort - try anyway even without detected capability
