@@ -425,79 +425,182 @@ export default function ARSelfieMode({
     setRecordingTime(0);
     
     try {
-      // Try to work with more specific MIME types for better compatibility
-      // Especially on mobile devices
-      let options;
-      if (MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')) {
-        options = { mimeType: 'video/webm;codecs=vp9,opus' };
-        console.log("Using vp9 codec");
-      } else if (MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')) {
-        options = { mimeType: 'video/webm;codecs=vp8,opus' };
-        console.log("Using vp8 codec");
-      } else if (MediaRecorder.isTypeSupported('video/webm')) {
-        options = { mimeType: 'video/webm' };
-        console.log("Using webm container");
-      } else if (MediaRecorder.isTypeSupported('video/mp4')) {
-        // Try mp4 for iOS support
-        options = { mimeType: 'video/mp4' };
-        console.log("Using mp4 container");
-      } else {
-        // Fall back to default options
-        options = {};
-        console.log("Using default recorder options");
+      console.log("🎥 Starting iOS-enhanced video recording...");
+      console.log("🎥 Is iOS?", isIOS);
+      console.log("🎥 Browser:", navigator.userAgent);
+      
+      // iOS Safari compatibility: Check what mime types are supported
+      const mimeTypes = [
+        'video/mp4',
+        'video/mp4;codecs=h264',
+        'video/mp4;codecs=avc1',
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/webm;codecs=h264,opus',
+        'video/webm'
+      ];
+      
+      // On iOS, prioritize MP4 formats
+      if (isIOS) {
+        mimeTypes.sort((a, b) => {
+          return a.includes('mp4') ? -1 : b.includes('mp4') ? 1 : 0;
+        });
       }
       
+      let selectedMimeType = '';
+      for (const type of mimeTypes) {
+        try {
+          if (MediaRecorder.isTypeSupported(type)) {
+            selectedMimeType = type;
+            console.log(`🎥 Found supported MIME type: ${type}`);
+            break;
+          } else {
+            console.log(`🎥 MIME type not supported: ${type}`);
+          }
+        } catch (e) {
+          console.log(`🎥 Error checking MIME type ${type}:`, e);
+        }
+      }
+      
+      if (!selectedMimeType) {
+        console.warn("🎥 No supported MIME type found, using default");
+        selectedMimeType = ''; // Let browser choose default
+      }
+      
+      // Create MediaRecorder options optimized for platform
+      const options: MediaRecorderOptions = { mimeType: selectedMimeType };
+      
+      // On iOS, we need to ensure better compatibility by limiting quality
+      if (isIOS) {
+        console.log("🎥 Using iOS-optimized recording settings");
+        options.audioBitsPerSecond = 96000;
+        options.videoBitsPerSecond = 1500000; // 1.5 Mbps for iOS to reduce memory pressure
+      }
+      
+      console.log("🎥 Stream and track information:", {
+        streamActive: stream.active,
+        videoTracks: stream.getVideoTracks().length,
+        audioTracks: stream.getAudioTracks().length,
+        tracks: stream.getTracks().map(t => ({
+          kind: t.kind,
+          label: t.label,
+          enabled: t.enabled,
+          readyState: t.readyState
+        }))
+      });
+      
+      console.log("🎥 MediaRecorder options:", options);
+      
+      // Create recorder with platform-specific optimizations
       const mediaRecorder = new MediaRecorder(stream, options);
       
-      // Ensure frequent data capture for mobile
+      // Enhanced data collection logic
       mediaRecorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
+          console.log(`🎥 Data chunk received: ${event.data.size} bytes`);
           recordedChunksRef.current.push(event.data);
-          console.log("Recorded chunk of size:", event.data.size);
+        } else {
+          console.warn("🎥 Empty data chunk received");
+        }
+      };
+      
+      mediaRecorder.onstart = () => {
+        console.log(`🎥 MediaRecorder started in ${mediaRecorder.state} state with mimeType:`, 
+          mediaRecorder.mimeType || "browser default");
+        
+        // On iOS, request data immediately to verify recording is working
+        if (isIOS) {
+          console.log("🎥 iOS-specific: Requesting initial data sample");
+          setTimeout(() => {
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+              mediaRecorder.requestData();
+            }
+          }, 100);
         }
       };
       
       mediaRecorder.onerror = (event) => {
-        console.error("MediaRecorder error:", event);
+        console.error("🎥 MediaRecorder error:", event);
+        
+        if (recordingTimerRef.current) {
+          window.clearInterval(recordingTimerRef.current);
+          recordingTimerRef.current = null;
+        }
+        
+        try {
+          if (mediaRecorder.state !== 'inactive') {
+            mediaRecorder.stop();
+          }
+        } catch (stopError) {
+          console.error("🎥 Error stopping recorder after error:", stopError);
+        }
+        
         toast({
           title: "Recording Error",
           description: "Could not record video. Please try again.",
           variant: "destructive"
         });
+        
+        setIsRecording(false);
       };
       
       mediaRecorder.onstop = () => {
+        console.log(`🎥 MediaRecorder stopped. Chunks collected: ${recordedChunksRef.current.length}`);
+        
+        if (recordingTimerRef.current) {
+          window.clearInterval(recordingTimerRef.current);
+          recordingTimerRef.current = null;
+        }
+        
         if (recordedChunksRef.current.length === 0) {
           toast({
             title: "Recording Error",
             description: "No video data was captured. Please try again.",
             variant: "destructive"
           });
+          setIsRecording(false);
           return;
         }
         
         try {
           // Determine the best MIME type for the blob
-          const mimeType = mediaRecorder.mimeType || 'video/webm';
-          console.log("Creating blob with type:", mimeType);
+          // On iOS, we need to use MP4 format for better compatibility
+          const blobMimeType = isIOS ? 'video/mp4' : (mediaRecorder.mimeType || 'video/webm');
+          console.log(`🎥 Creating blob with type: ${blobMimeType}`);
           
-          const videoBlob = new Blob(recordedChunksRef.current, { type: mimeType });
-          const videoUrl = URL.createObjectURL(videoBlob);
-          setRecordedVideoURL(videoUrl);
-          setIsRecording(false);
+          // Log the collected chunk sizes to help diagnose issues
+          const totalBytes = recordedChunksRef.current.reduce((total, chunk) => total + chunk.size, 0);
+          console.log(`🎥 Total bytes: ${totalBytes}, Chunks: ${recordedChunksRef.current.length}`);
           
-          toast({
-            title: "Recording complete",
-            description: "Your video is ready to save"
-          });
+          const videoBlob = new Blob(recordedChunksRef.current, { type: blobMimeType });
+          console.log(`🎥 Blob created: ${videoBlob.size} bytes`);
+          
+          if (videoBlob.size > 0) {
+            const videoUrl = URL.createObjectURL(videoBlob);
+            setRecordedVideoURL(videoUrl);
+            
+            toast({
+              title: "Recording complete",
+              description: "Your video is ready to save"
+            });
+          } else {
+            console.error("🎥 Created an empty video blob");
+            toast({
+              title: "Recording Error",
+              description: "Could not create video. Please try again.",
+              variant: "destructive"
+            });
+          }
         } catch (error) {
-          console.error("Error creating video blob:", error);
+          console.error("🎥 Error creating video blob:", error);
           toast({
             title: "Processing Error",
             description: "Could not process the recorded video.",
             variant: "destructive"
           });
         }
+        
+        setIsRecording(false);
       };
       
       // Update recording time every second
@@ -505,26 +608,45 @@ export default function ARSelfieMode({
         setRecordingTime(prevTime => prevTime + 1);
       }, 1000);
       
-      // Use smaller time slices for mobile
-      mediaRecorder.start(250); // Collect chunks more frequently for mobile
+      // Platform-specific start behavior
+      if (isIOS) {
+        // For iOS, use shorter time slices to reduce memory pressure
+        // This helps prevent crashes on memory-constrained devices
+        mediaRecorder.start(500); // 500ms chunks for iOS
+        console.log("🎥 MediaRecorder started with 500ms timeslice for iOS");
+      } else {
+        // For other platforms, collect data more frequently
+        mediaRecorder.start(250);
+        console.log("🎥 MediaRecorder started with 250ms timeslice");
+      }
+      
       mediaRecorderRef.current = mediaRecorder;
       setIsRecording(true);
-      
-      console.log("Recording started with MediaRecorder state:", mediaRecorder.state);
       
       toast({
         title: "Recording started",
         description: "Press the button again to stop recording"
       });
     } catch (error) {
-      console.error('Error starting recording:', error);
-      toast({
-        title: "Recording Error",
-        description: "Could not start recording. Please try again.",
-        variant: "destructive"
-      });
+      console.error('🎥 Error starting recording:', error);
+      
+      // Check for specific permission errors
+      if (error instanceof DOMException && error.name === 'NotAllowedError') {
+        toast({
+          title: "Permission Denied",
+          description: "Camera or microphone access was denied. Please check your permissions.",
+          variant: "destructive"
+        });
+      } else {
+        toast({
+          title: "Recording Error",
+          description: isIOS ? "iOS has limited support for video recording in browsers. Try taking a photo instead." 
+                             : "Could not start recording. Please try again.",
+          variant: "destructive"
+        });
+      }
     }
-  }, [stream, toast]);
+  }, [stream, toast, isIOS]);
   
   const retakePhoto = () => {
     setCapturedImage(null);
@@ -1032,7 +1154,7 @@ export default function ARSelfieMode({
                     {/* Moon Shape */}
                     {currentShape === 'moon' && (
                       <div 
-                        className="absolute pointer-events-none"
+                        className="absolute pointer-events-none shape-draggable"
                         style={{ 
                           left: `${shapePosition.x}%`, 
                           top: `${shapePosition.y}%`, 
@@ -1055,7 +1177,7 @@ export default function ARSelfieMode({
                     {/* Orb Shape */}
                     {currentShape === 'orb' && (
                       <div 
-                        className="absolute pointer-events-none"
+                        className="absolute pointer-events-none shape-draggable"
                         style={{ 
                           left: `${shapePosition.x}%`, 
                           top: `${shapePosition.y}%`, 
@@ -1077,7 +1199,7 @@ export default function ARSelfieMode({
                     {/* Lotus Shape */}
                     {currentShape === 'lotus' && (
                       <div 
-                        className="absolute pointer-events-none"
+                        className="absolute pointer-events-none shape-draggable"
                         style={{ 
                           left: `${shapePosition.x}%`, 
                           top: `${shapePosition.y}%`, 
