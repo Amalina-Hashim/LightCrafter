@@ -1189,8 +1189,8 @@ export default function ARSelfieMode({
                             setTimeout(() => {
                               document.body.style.minHeight = '';
                             }, 5);
-                          } catch (err) {
-                            console.error("🔄 [DRAG] Error in iOS touch end handling:", err);
+                          } catch (err: any) {
+                            console.error("🔄 [DRAG] Error in iOS touch end handling:", err?.message || "Unknown error");
                           }
                         }
                         
