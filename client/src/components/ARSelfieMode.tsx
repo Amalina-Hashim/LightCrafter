@@ -58,6 +58,20 @@ export default function ARSelfieMode({
   // Initialize camera when modal opens
   useEffect(() => {
     if (isOpen && !stream) {
+      // Show iOS-specific message and set photo mode for better compatibility
+      if (isIOS) {
+        setCameraMode('photo');
+        
+        // Display iOS compatibility message
+        setTimeout(() => {
+          toast({
+            title: "iOS Mode Active",
+            description: "Some features are limited on iOS. Photo mode works best, tap anywhere to place shapes.",
+            duration: 4000
+          });
+        }, 1000);
+      }
+      
       // Delay camera initialization to avoid issues with animation
       const timer = setTimeout(() => {
         initCamera();
@@ -247,8 +261,8 @@ export default function ARSelfieMode({
               }
             }
           }
-        } catch (err) {
-          console.error("📷 [CAMERA] Error enumerating devices after permission:", err);
+        } catch (err: any) {
+          console.error("📷 [CAMERA] Error enumerating devices after permission:", err?.message || "Unknown error");
         }
         
         // Set up video element events with detailed logging
@@ -1038,13 +1052,13 @@ export default function ARSelfieMode({
                                       } else {
                                         console.log("🔄 [DRAG] Flash element already removed");
                                       }
-                                    } catch (err) {
-                                      console.error("🔄 [DRAG] Error removing flash:", err);
+                                    } catch (err: any) {
+                                      console.error("🔄 [DRAG] Error removing flash:", err?.message || "Unknown error");
                                     }
                                   }, 300);
                                 }, 50);
-                              } catch (err) {
-                                console.error("🔄 [DRAG] Error creating flash:", err);
+                              } catch (err: any) {
+                                console.error("🔄 [DRAG] Error creating flash:", err?.message || "Unknown error");
                               }
                             } else {
                               console.log("🔄 [DRAG] No flash container available");
@@ -1118,8 +1132,8 @@ export default function ARSelfieMode({
                                   el.style.transition = 'left 0.05s linear, top 0.05s linear';
                                 }
                               });
-                            } catch (err) {
-                              console.error("🔄 [DRAG] Error directly updating DOM:", err);
+                            } catch (err: any) {
+                              console.error("🔄 [DRAG] Error directly updating DOM:", err?.message || "Unknown error");
                             }
                           }
                           
