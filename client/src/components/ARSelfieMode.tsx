@@ -646,8 +646,7 @@ export default function ARSelfieMode({
       } else {
         toast({
           title: "Recording Error",
-          description: isIOS ? "iOS has limited support for video recording in browsers. Try taking a photo instead." 
-                             : "Could not start recording. Please try again.",
+          description: "Could not start recording. Please try again.",
           variant: "destructive"
         });
       }
@@ -717,14 +716,14 @@ export default function ARSelfieMode({
     const newMode = cameraMode === 'photo' ? 'video' : 'photo';
     setCameraMode(newMode);
     
-    // Show iOS-specific message when switching to video mode
-    if (isIOS && newMode === 'video') {
+    // Show message when switching to video mode (for all platforms)
+    if (newMode === 'video') {
       setTimeout(() => {
         toast({
-          title: "iOS Compatibility",
-          description: "Video recording has limited support on iOS. Tap anywhere to place shapes.",
+          title: "Camera Mode",
+          description: "Switched to video mode. Tap anywhere to place shapes.",
           variant: "default",
-          duration: 4000
+          duration: 2000
         });
       }, 100);
     }
