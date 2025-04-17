@@ -56,83 +56,207 @@ export default function useFlashlight() {
       return false;
     }
     
+    console.log("🔦 [FLASH] Requesting camera permission for flashlight...");
+    
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' }
-      });
+      // Check if MediaDevices API is available (critical for all browser support)
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        console.log("🔦 [FLASH] MediaDevices API not available");
+        setHasFlashlight(false);
+        toast({
+          title: "Flashlight not supported",
+          description: "Your browser doesn't support camera access. Using screen light instead."
+        });
+        return false;
+      }
       
+      // Detect device platform for platform-specific handling
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+      const isAndroid = /Android/.test(navigator.userAgent);
+      const isMobile = isIOS || isAndroid;
+      
+      console.log(`🔦 [FLASH] Device detection: isIOS=${isIOS}, isAndroid=${isAndroid}, isMobile=${isMobile}`);
+      
+      // Use simplified constraints for better mobile compatibility
+      let mediaConstraints: MediaStreamConstraints;
+      
+      // Platform-specific constraints
+      if (isIOS) {
+        console.log("🔦 [FLASH] Using iOS-optimized camera constraints");
+        // For iOS, simplify the constraints to reduce permission issues
+        mediaConstraints = {
+          video: true // Simple boolean sometimes works better on iOS
+        };
+      } else {
+        // Standard constraints for other platforms
+        mediaConstraints = {
+          video: { facingMode: 'environment' }
+        };
+      }
+      
+      console.log("🔦 [FLASH] Using constraints:", JSON.stringify(mediaConstraints));
+      
+      // Request camera access with platform-specific constraints
+      const stream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
+      console.log("🔦 [FLASH] Camera access granted");
+      
+      // Verify we have a video track
       const track = stream.getVideoTracks()[0];
       if (!track) {
+        console.log("🔦 [FLASH] No video track available");
         stopMediaTracks(stream);
         return false;
       }
       
+      console.log(`🔦 [FLASH] Video track obtained: ${track.label}`);
       videoTrackRef.current = track;
-      // Try to detect if torch is supported
-      const capabilities = track.getCapabilities();
       
-      // iOS support detection is different, try a platform-specific approach
-      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+      // Try to detect torch capabilities, handling different browser implementations
+      let hasTorchCapability = false;
+      let capabilities: MediaTrackCapabilities | undefined;
       
-      // Special handling for iOS
+      try {
+        if (track.getCapabilities) {
+          capabilities = track.getCapabilities();
+          console.log("🔦 [FLASH] Track capabilities:", capabilities);
+          
+          // Check for standard torch capability
+          if (capabilities && 'torch' in capabilities) {
+            console.log("🔦 [FLASH] Standard torch capability found");
+            hasTorchCapability = true;
+          } 
+          // Check for fillLightMode (some Android devices)
+          else if (capabilities && 'fillLightMode' in capabilities) {
+            console.log("🔦 [FLASH] fillLightMode capability found");
+            hasTorchCapability = true;
+          }
+        } else {
+          console.log("🔦 [FLASH] getCapabilities not supported by browser");
+        }
+      } catch (err) {
+        console.error("🔦 [FLASH] Error checking capabilities:", err);
+      }
+      
+      // Apply platform-specific approaches for turning on the torch
       if (isIOS) {
         try {
-          // On iOS, we'll try to set the torch directly
+          console.log("🔦 [FLASH] Using iOS-specific torch activation");
+          // For iOS, directly apply torch constraint
           const constraints: ExtendedTrackConstraints = {
             advanced: [{ torch: true } as TorchCapability]
           };
           
           await track.applyConstraints(constraints as MediaTrackConstraints);
+          console.log("🔦 [FLASH] iOS torch activated successfully");
           
-          // If we got here without errors, assume it worked for iOS
+          // Store the stream
           setMediaStream(stream);
           mediaStreamRef.current = stream;
           return true;
         } catch (error) {
-          console.error('iOS torch error:', error);
+          console.error('🔦 [FLASH] iOS torch error:', error);
           stopMediaTracks(stream);
           setHasFlashlight(false);
           toast({
-            title: "Flashlight not available",
-            description: "Your device doesn't support torch control. Using screen light instead."
+            title: "Flashlight unavailable",
+            description: "Your device doesn't support flashlight control. Using screen light instead."
+          });
+          return false;
+        }
+      } else if (isAndroid) {
+        try {
+          console.log("🔦 [FLASH] Using Android-specific torch activation");
+          
+          // Try standard torch approach first
+          if (capabilities && 'torch' in capabilities) {
+            console.log("🔦 [FLASH] Applying standard torch constraint for Android");
+            const constraints: ExtendedTrackConstraints = {
+              advanced: [{ torch: true } as TorchCapability]
+            };
+            
+            await track.applyConstraints(constraints as MediaTrackConstraints);
+            console.log("🔦 [FLASH] Android torch activated successfully");
+          } 
+          // Try fillLight as a fallback (for some Android devices)
+          else if (capabilities && 'fillLightMode' in capabilities) {
+            console.log("🔦 [FLASH] Trying fillLightMode for Android");
+            await track.applyConstraints({
+              advanced: [{ fillLightMode: 'flash' }]
+            } as MediaTrackConstraints);
+            console.log("🔦 [FLASH] Android fillLightMode activated");
+          } 
+          // Last resort - try anyway even without detected capability
+          else {
+            console.log("🔦 [FLASH] No torch capabilities detected, trying anyway");
+            const constraints: ExtendedTrackConstraints = {
+              advanced: [{ torch: true } as TorchCapability]
+            };
+            
+            await track.applyConstraints(constraints as MediaTrackConstraints);
+            console.log("🔦 [FLASH] Android torch activated (without capability detection)");
+          }
+          
+          // Store the stream
+          setMediaStream(stream);
+          mediaStreamRef.current = stream;
+          return true;
+        } catch (error) {
+          console.error('🔦 [FLASH] Android torch error:', error);
+          stopMediaTracks(stream);
+          setHasFlashlight(false);
+          toast({
+            title: "Flashlight error",
+            description: "Couldn't activate your device's flashlight. Using screen light instead."
+          });
+          return false;
+        }
+      } else {
+        // For desktop browsers and other devices
+        if (hasTorchCapability) {
+          try {
+            console.log("🔦 [FLASH] Using standard torch approach");
+            
+            // Standard torch application
+            const constraints: ExtendedTrackConstraints = {
+              advanced: [{ torch: true } as TorchCapability]
+            };
+            
+            await track.applyConstraints(constraints as MediaTrackConstraints);
+            console.log("🔦 [FLASH] Standard torch activated");
+            
+            // Store the stream
+            setMediaStream(stream);
+            mediaStreamRef.current = stream;
+            return true;
+          } catch (error) {
+            console.error('🔦 [FLASH] Failed to apply torch constraint:', error);
+            stopMediaTracks(stream);
+            setHasFlashlight(false);
+            toast({
+              title: "Flashlight error",
+              description: "Couldn't activate the flashlight. Using screen light instead."
+            });
+            return false;
+          }
+        } else {
+          // No torch capability detected
+          console.log("🔦 [FLASH] No torch capability detected");
+          stopMediaTracks(stream);
+          setHasFlashlight(false);
+          toast({
+            title: "Flashlight unavailable",
+            description: "Your device doesn't support flashlight control. Using screen light instead."
           });
           return false;
         }
       }
-      
-      // For non-iOS, use the standard capabilities check
-      if (capabilities && 'torch' in capabilities) {
-        try {
-          const constraints: ExtendedTrackConstraints = {
-            advanced: [{ torch: true } as TorchCapability]
-          };
-          
-          await track.applyConstraints(constraints as MediaTrackConstraints);
-          
-          setMediaStream(stream);
-          mediaStreamRef.current = stream;
-          return true;
-        } catch (error) {
-          console.error('Error turning on flashlight:', error);
-          stopMediaTracks(stream);
-          return false;
-        }
-      } else {
-        // No torch capability
-        stopMediaTracks(stream);
-        setHasFlashlight(false);
-        toast({
-          title: "Flashlight not available",
-          description: "Your device doesn't support torch capability. Using screen light instead."
-        });
-        return false;
-      }
     } catch (error) {
-      console.error('Error accessing camera:', error);
+      console.error('🔦 [FLASH] Camera permission error:', error);
       setPermissionDenied(true);
+      setHasFlashlight(false);
       toast({
-        title: "Permission denied",
-        description: "Camera permission denied. Using screen light instead."
+        title: "Camera permission needed",
+        description: "Please allow camera access to use the flashlight. Using screen light instead."
       });
       return false;
     }

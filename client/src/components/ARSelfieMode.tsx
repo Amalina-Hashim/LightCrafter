@@ -130,27 +130,30 @@ export default function ARSelfieMode({
         console.log("📷 [CAMERA] Could not enumerate devices before permission:", err?.message || "Unknown error");
       }
       
-      // Custom approach for iOS
+      // Improved approach for all mobile browsers
       let constraints;
-      if (isIOS) {
-        console.log("📷 [CAMERA] Using iOS-specific camera constraints");
+      const isAndroid = /Android/.test(navigator.userAgent);
+      const isMobile = isIOS || isAndroid;
+      
+      if (isMobile) {
+        console.log(`📷 [CAMERA] Using mobile-optimized constraints for ${isIOS ? "iOS" : "Android"}`);
         
-        // For iOS Safari, we need to use the simplest constraints
+        // For mobile browsers, we need to use the simplest constraints initially
         constraints = { 
           video: true, // Simple boolean for initial access
           audio: cameraMode === 'video' 
         };
         
-        console.log("📷 [CAMERA] iOS constraints:", JSON.stringify(constraints));
+        console.log("📷 [CAMERA] Mobile constraints:", JSON.stringify(constraints));
       } else {
-        // For other browsers: Use standard constraints
+        // For desktop browsers: Use standard constraints
         constraints = {
           video: {
             facingMode: cameraFacing,
           },
           audio: cameraMode === 'video'
         };
-        console.log("📷 [CAMERA] Standard constraints:", JSON.stringify(constraints));
+        console.log("📷 [CAMERA] Desktop constraints:", JSON.stringify(constraints));
       }
       
       try {
