@@ -775,7 +775,7 @@ export default function ARSelfieMode({
                           touches: e.touches.length,
                           x: e.touches[0]?.clientX,
                           y: e.touches[0]?.clientY,
-                          target: e.target.tagName,
+                          target: e.target instanceof HTMLElement ? e.target.tagName : "unknown",
                           isIOS,
                           userAgent: navigator.userAgent
                         });
@@ -805,9 +805,10 @@ export default function ARSelfieMode({
                             pageY: touch.pageY,
                             screenX: touch.screenX,
                             screenY: touch.screenY,
-                            radiusX: touch.radiusX,
-                            radiusY: touch.radiusY,
-                            force: touch.force
+                            // These properties are experimental and not in all browsers
+                            // radiusX: touch.radiusX,
+                            // radiusY: touch.radiusY,
+                            // force: touch.force
                           });
                           
                           const x = ((touch.clientX - rect.left) / rect.width) * 100;
@@ -874,30 +875,127 @@ export default function ARSelfieMode({
                       onTouchMove={(e) => {
                         // Update position during drag for iOS
                         const container = containerRef.current;
+                        console.log("🔄 [DRAG] Touch move event:", {
+                          hasContainer: !!container,
+                          isDragging: isDraggingShape,
+                          isRecording,
+                          countdownActive: !!countdown,
+                          touches: e.touches.length,
+                          target: e.target instanceof HTMLElement ? e.target.tagName : "unknown",
+                          currentPosition: shapePosition
+                        });
+                        
                         if (container && isDraggingShape && !isRecording && !countdown) {
                           // Critical for iOS to prevent scrolling
                           e.preventDefault();
                           e.stopPropagation();
                           
                           const touch = e.touches[0];
+                          console.log("🔄 [DRAG] Move touch details:", {
+                            identifier: touch.identifier,
+                            clientX: touch.clientX,
+                            clientY: touch.clientY,
+                            pageX: touch.pageX,
+                            pageY: touch.pageY
+                          });
+                          
                           const rect = container.getBoundingClientRect();
+                          console.log("🔄 [DRAG] Move container bounds:", {
+                            left: rect.left,
+                            top: rect.top,
+                            width: rect.width,
+                            height: rect.height
+                          });
+                          
                           const x = ((touch.clientX - rect.left) / rect.width) * 100;
                           const y = ((touch.clientY - rect.top) / rect.height) * 100;
                           
-                          console.log("Shape dragging to:", x, y);
+                          console.log("🔄 [DRAG] Moving shape to:", { x, y, 
+                            previousX: shapePosition?.x,
+                            previousY: shapePosition?.y,
+                            deltaX: shapePosition ? x - shapePosition.x : 0,
+                            deltaY: shapePosition ? y - shapePosition.y : 0
+                          });
                           
-                          // For iOS: add a little animation to make movement more fluid
+                          // iOS-specific: Use direct DOM manipulation first for immediate feedback
+                          if (isIOS) {
+                            try {
+                              // Get all shape elements by class
+                              const shapeElements = document.querySelectorAll('.shape-draggable');
+                              console.log("🔄 [DRAG] Shape elements found:", shapeElements.length);
+                              
+                              // Apply style directly to each shape for immediate visual feedback
+                              shapeElements.forEach(el => {
+                                if (el instanceof HTMLElement) {
+                                  el.style.left = `${x}%`;
+                                  el.style.top = `${y}%`;
+                                  el.style.transition = 'left 0.05s linear, top 0.05s linear';
+                                }
+                              });
+                            } catch (err) {
+                              console.error("🔄 [DRAG] Error directly updating DOM:", err);
+                            }
+                          }
+                          
+                          // Then use React state for consistent data model
+                          // Use requestAnimationFrame to optimize performance
                           requestAnimationFrame(() => {
+                            console.log("🔄 [DRAG] RAF updating shape position");
                             setShapePosition({ x, y });
+                          });
+                        } else {
+                          console.log("🔄 [DRAG] Move conditions not met:", {
+                            hasContainer: !!container,
+                            isDragging: isDraggingShape,
+                            isRecording,
+                            countdownActive: !!countdown
                           });
                         }
                       }}
                       onTouchEnd={(e) => {
                         // End drag - critical for mobile UX to clean up properly
+                        console.log("🔄 [DRAG] Touch end event:", {
+                          isDragging: isDraggingShape,
+                          changedTouches: e.changedTouches?.length,
+                          touches: e.touches?.length,
+                          endedTouches: Array.from(e.changedTouches || []).map(t => ({
+                            identifier: t.identifier,
+                            clientX: t.clientX,
+                            clientY: t.clientY
+                          })),
+                          currentPosition: shapePosition,
+                          target: e.target instanceof HTMLElement ? e.target.tagName : "unknown"
+                        });
+                        
+                        // iOS touch events need preventDefault to work reliably
                         e.preventDefault();
                         e.stopPropagation();
-                        console.log("Shape touch ended");
+                        
+                        // Fix for iOS touch event handling
+                        if (isIOS) {
+                          try {
+                            console.log("🔄 [DRAG] iOS touch end handling");
+                            // Reset all transition effects
+                            const shapeElements = document.querySelectorAll('.shape-draggable');
+                            shapeElements.forEach(el => {
+                              if (el instanceof HTMLElement) {
+                                el.style.transition = '';
+                                console.log("🔄 [DRAG] Reset transition on element:", el.className);
+                              }
+                            });
+                            
+                            // Force a document redraw to ensure iOS updates the UI
+                            document.body.style.minHeight = (document.body.offsetHeight + 1) + 'px';
+                            setTimeout(() => {
+                              document.body.style.minHeight = '';
+                            }, 5);
+                          } catch (err) {
+                            console.error("🔄 [DRAG] Error in iOS touch end handling:", err);
+                          }
+                        }
+                        
                         setIsDraggingShape(false);
+                        console.log("🔄 [DRAG] Drag state cleared, final position:", shapePosition);
                       }}
                     ></div>
                     {/* Instructions hint */}
