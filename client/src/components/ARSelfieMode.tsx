@@ -91,27 +91,57 @@ export default function ARSelfieMode({
   }, [isOpen]);
   
   const initCamera = async () => {
+    console.log("📷 [CAMERA] initCamera called, browser info:", 
+      navigator.userAgent, 
+      "OS:", isIOS ? "iOS" : "Other", 
+      "Mode:", cameraMode,
+      "Facing:", cameraFacing);
+    
     try {
       // Clean up any existing streams
       if (stream) {
-        stream.getTracks().forEach(track => track.stop());
+        console.log("📷 [CAMERA] Stopping existing tracks");
+        stream.getTracks().forEach(track => {
+          console.log(`📷 [CAMERA] Stopping track: ${track.kind}, readyState: ${track.readyState}`);
+          track.stop();
+        });
       }
       
       // Reset camera state
       setIsCameraReady(false);
       setCameraPermissionDenied(false); // Reset permission denied state
 
-      console.log(`Attempting to access camera with facing mode: ${cameraFacing}`);
+      console.log(`📷 [CAMERA] Attempting to access camera with facing mode: ${cameraFacing}`);
       
-      // Simplified approach for iOS
+      // Check what capabilities are available
+      console.log("📷 [CAMERA] MediaDevices capabilities:", 
+        navigator.mediaDevices ? "Available" : "Not available",
+        "getUserMedia:", typeof navigator.mediaDevices?.getUserMedia === 'function' ? "Function" : "Not a function",
+        "enumerateDevices:", typeof navigator.mediaDevices?.enumerateDevices === 'function' ? "Function" : "Not a function");
+      
+      // Log available devices first
+      try {
+        if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          console.log("📷 [CAMERA] Available devices before permission request:", 
+            devices.map(d => ({ kind: d.kind, label: d.label || "unlabeled", deviceId: d.deviceId.substring(0, 5) + "..." })));
+        }
+      } catch (err) {
+        console.log("📷 [CAMERA] Could not enumerate devices before permission:", err);
+      }
+      
+      // Custom approach for iOS
       let constraints;
       if (isIOS) {
-        console.log("Using iOS-specific camera constraints");
-        // For iOS: Use the most basic constraints first to get any camera
+        console.log("📷 [CAMERA] Using iOS-specific camera constraints");
+        
+        // For iOS Safari, we need to use the simplest constraints
         constraints = { 
-          video: true,
+          video: true, // Simple boolean for initial access
           audio: cameraMode === 'video' 
         };
+        
+        console.log("📷 [CAMERA] iOS constraints:", JSON.stringify(constraints));
       } else {
         // For other browsers: Use standard constraints
         constraints = {
@@ -120,103 +150,170 @@ export default function ARSelfieMode({
           },
           audio: cameraMode === 'video'
         };
+        console.log("📷 [CAMERA] Standard constraints:", JSON.stringify(constraints));
       }
       
       try {
         // Request camera access
-        console.log("Requesting getUserMedia with constraints:", JSON.stringify(constraints));
+        console.log("📷 [CAMERA] Calling getUserMedia with constraints:", JSON.stringify(constraints));
         const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
-        console.log("Camera access granted successfully!");
+        
+        console.log("📷 [CAMERA] Camera access granted successfully!");
+        console.log("📷 [CAMERA] Stream tracks:", mediaStream.getTracks().map(t => ({
+          kind: t.kind,
+          label: t.label,
+          readyState: t.readyState,
+          enabled: t.enabled,
+          muted: t.muted
+        })));
         
         // Set the stream and attach to video element
+        console.log("📷 [CAMERA] Setting stream and attaching to video element");
         setStream(mediaStream);
+        
         if (videoRef.current) {
+          console.log("📷 [CAMERA] Video ref exists, attaching stream");
           videoRef.current.srcObject = mediaStream;
-          console.log("Stream attached to video element");
+          console.log("📷 [CAMERA] Video element properties:", {
+            readyState: videoRef.current.readyState,
+            muted: videoRef.current.muted,
+            poster: videoRef.current.poster ? "exists" : "none",
+            autoplay: videoRef.current.autoplay,
+            controls: videoRef.current.controls,
+            paused: videoRef.current.paused,
+            currentTime: videoRef.current.currentTime,
+            videoWidth: videoRef.current.videoWidth,
+            videoHeight: videoRef.current.videoHeight
+          });
+        } else {
+          console.error("📷 [CAMERA] Video ref is null, cannot attach stream");
         }
         
-        // On iOS, if we need the back camera, try to select it specifically
-        if (isIOS && cameraFacing === 'environment') {
-          try {
-            // For iOS, enumerate devices after we have initial permission
-            console.log("iOS: Attempting to identify back camera");
-            const devices = await navigator.mediaDevices.enumerateDevices();
-            const videoDevices = devices.filter(device => device.kind === 'videoinput');
-            console.log("Available cameras:", videoDevices.length);
+        // Now that we have permission, enumerate devices again to get complete info
+        try {
+          console.log("📷 [CAMERA] Enumerating devices after permission granted");
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const videoDevices = devices.filter(device => device.kind === 'videoinput');
+          console.log("📷 [CAMERA] Available cameras after permission:", videoDevices.map(d => ({
+            label: d.label || "unlabeled",
+            deviceId: d.deviceId.substring(0, 5) + "..."
+          })));
+          
+          // On iOS, if we need the back camera, try to select it specifically
+          if (isIOS && cameraFacing === 'environment' && videoDevices.length > 1) {
+            console.log("📷 [CAMERA] iOS: Attempting to select back camera specifically");
             
-            if (videoDevices.length > 1) {
-              // On most iOS devices, the back camera is the last in the list
-              const backCamera = videoDevices[videoDevices.length - 1];
-              console.log("Selected back camera:", backCamera.label || "unnamed camera");
+            // Some iOS devices have labels, some don't. If we have labels, try to find "back" camera
+            const backCameraByLabel = videoDevices.find(device => 
+              device.label.toLowerCase().includes('back') || 
+              device.label.toLowerCase().includes('rear'));
               
-              // Stop the current stream
-              mediaStream.getTracks().forEach(track => track.stop());
+            // Otherwise use the last device (typically rear camera)
+            const backCamera = backCameraByLabel || videoDevices[videoDevices.length - 1];
+            
+            console.log("📷 [CAMERA] Selected back camera:", 
+              backCamera ? (backCamera.label || "unlabeled") : "none found");
               
-              // Request specific camera
-              const backCameraStream = await navigator.mediaDevices.getUserMedia({
-                video: { deviceId: { exact: backCamera.deviceId } },
-                audio: cameraMode === 'video'
-              });
-              
-              // Update stream
-              setStream(backCameraStream);
-              if (videoRef.current) {
-                videoRef.current.srcObject = backCameraStream;
+            if (backCamera) {
+              try {
+                console.log("📷 [CAMERA] Stopping current stream to switch to back camera");
+                // Stop the current stream
+                mediaStream.getTracks().forEach(track => track.stop());
+                
+                // Specific request for back camera
+                const backCameraConstraints = {
+                  video: { deviceId: { exact: backCamera.deviceId } },
+                  audio: cameraMode === 'video'
+                };
+                
+                console.log("📷 [CAMERA] Requesting back camera with constraints:", JSON.stringify(backCameraConstraints));
+                const backCameraStream = await navigator.mediaDevices.getUserMedia(backCameraConstraints);
+                
+                console.log("📷 [CAMERA] Got back camera stream:", backCameraStream.getTracks().map(t => ({
+                  kind: t.kind,
+                  label: t.label
+                })));
+                
+                // Update stream
+                setStream(backCameraStream);
+                if (videoRef.current) {
+                  videoRef.current.srcObject = backCameraStream;
+                  console.log("📷 [CAMERA] Attached back camera stream to video element");
+                }
+              } catch (err) {
+                console.error("📷 [CAMERA] Back camera switch failed:", err);
+                // Keep using the stream we already have
+                console.log("📷 [CAMERA] Continuing with initial stream");
               }
-              console.log("Successfully switched to back camera");
             }
-          } catch (err) {
-            console.log("Could not switch to back camera, using default:", err);
-            // We already have a working stream, so this is just a nice-to-have
           }
+        } catch (err) {
+          console.error("📷 [CAMERA] Error enumerating devices after permission:", err);
         }
         
-        // Set up video element events
+        // Set up video element events with detailed logging
         if (videoRef.current) {
+          console.log("📷 [CAMERA] Setting up video element event handlers");
+          
           videoRef.current.onloadedmetadata = () => {
-            console.log("Video metadata loaded");
+            console.log("📷 [CAMERA] Video onloadedmetadata fired", {
+              readyState: videoRef.current?.readyState,
+              videoWidth: videoRef.current?.videoWidth,
+              videoHeight: videoRef.current?.videoHeight
+            });
             
             // For iOS: Play must be called in response to user interaction
             if (videoRef.current) {
+              console.log("📷 [CAMERA] Attempting to play video");
               const playPromise = videoRef.current.play();
+              
               if (playPromise) {
                 playPromise
                   .then(() => {
-                    console.log("Video playback started successfully");
+                    console.log("📷 [CAMERA] Video playback started successfully");
                     setIsCameraReady(true);
                   })
                   .catch(err => {
-                    console.error("Video playback was prevented:", err);
+                    console.error("📷 [CAMERA] Video playback was prevented:", err);
+                    
                     // For iOS: We might need user interaction
                     if (isIOS) {
-                      console.log("iOS requires user interaction for autoplay");
+                      console.log("📷 [CAMERA] iOS requires user interaction for autoplay");
                       setIsCameraReady(true); // Still mark as ready so UI shows up
                     }
                   });
               } else {
+                console.log("📷 [CAMERA] Play() didn't return a promise, assuming playback started");
                 setIsCameraReady(true);
               }
             }
           };
+          
+          // Additional event handlers for debugging
+          videoRef.current.oncanplay = () => console.log("📷 [CAMERA] Video oncanplay fired");
+          videoRef.current.onplay = () => console.log("📷 [CAMERA] Video onplay fired");
+          videoRef.current.onplaying = () => console.log("📷 [CAMERA] Video onplaying fired");
+          videoRef.current.onerror = (e) => console.error("📷 [CAMERA] Video onerror fired:", e);
         }
         
         // Fallback timer in case the events don't fire
         setTimeout(() => {
           if (!isCameraReady) {
-            console.log("Setting camera ready via fallback timeout");
+            console.log("📷 [CAMERA] Setting camera ready via fallback timeout");
             setIsCameraReady(true);
           }
         }, 2000);
         
       } catch (err) {
         // Handle permission denial or device unavailability
-        console.error("getUserMedia error:", err);
+        console.error("📷 [CAMERA] getUserMedia error:", err, "Name:", err.name, "Message:", err.message);
         setCameraPermissionDenied(true);
         throw err; // Re-throw for the outer catch
       }
       
     } catch (error: any) {
-      console.error("Camera access failed:", error);
+      console.error("📷 [CAMERA] Camera access failed:", error);
+      console.error("📷 [CAMERA] Error details - Name:", error.name, "Message:", error.message);
       
       // Provide a helpful error message based on the error
       let errorMessage = "Could not access camera. ";
@@ -224,12 +321,16 @@ export default function ARSelfieMode({
       if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
         errorMessage += "Camera permission was denied. Please allow camera access in your browser settings.";
         setCameraPermissionDenied(true);
+        console.log("📷 [CAMERA] Permission denied, showing permission UI");
       } else if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') {
         errorMessage += "No camera was found on your device.";
+        console.log("📷 [CAMERA] No camera found");
       } else if (error.name === 'NotReadableError' || error.name === 'TrackStartError') {
         errorMessage += "Camera is already in use by another application.";
+        console.log("📷 [CAMERA] Camera in use by another app");
       } else {
         errorMessage += "Please check permissions and try again.";
+        console.log("📷 [CAMERA] Unknown camera error");
       }
       
       toast({
@@ -667,51 +768,107 @@ export default function ARSelfieMode({
                       onTouchStart={(e) => {
                         // For mobile - use touch events
                         const container = containerRef.current;
+                        console.log("🔄 [DRAG] Touch start event:", {
+                          hasContainer: !!container,
+                          isRecording,
+                          countdownActive: !!countdown,
+                          touches: e.touches.length,
+                          x: e.touches[0]?.clientX,
+                          y: e.touches[0]?.clientY,
+                          target: e.target.tagName,
+                          isIOS,
+                          userAgent: navigator.userAgent
+                        });
+                        
                         if (container && !isRecording && !countdown) {
                           // For iOS we prevent default to avoid zoom/pan
                           e.preventDefault();
                           e.stopPropagation();
                           
-                          console.log("Shape touch started at:", e.touches[0].clientX, e.touches[0].clientY);
+                          console.log("🔄 [DRAG] Shape touch started at:", e.touches[0].clientX, e.touches[0].clientY);
                           setIsDraggingShape(true);
                           
                           const touch = e.touches[0];
                           const rect = container.getBoundingClientRect();
+                          console.log("🔄 [DRAG] Container bounds:", {
+                            left: rect.left,
+                            top: rect.top,
+                            width: rect.width,
+                            height: rect.height
+                          });
+                          
+                          console.log("🔄 [DRAG] Touch details:", {
+                            identifier: touch.identifier,
+                            clientX: touch.clientX,
+                            clientY: touch.clientY,
+                            pageX: touch.pageX,
+                            pageY: touch.pageY,
+                            screenX: touch.screenX,
+                            screenY: touch.screenY,
+                            radiusX: touch.radiusX,
+                            radiusY: touch.radiusY,
+                            force: touch.force
+                          });
+                          
                           const x = ((touch.clientX - rect.left) / rect.width) * 100;
                           const y = ((touch.clientY - rect.top) / rect.height) * 100;
+                          console.log("🔄 [DRAG] Calculated position:", { x, y });
                           
                           // Immediately update shape position and give visual feedback
                           setShapePosition({ x, y });
                           
                           // For iOS: provide visual feedback in a simpler way
                           if (isIOS) {
+                            console.log("🔄 [DRAG] Adding iOS visual feedback");
                             // Flash the screen slightly with an overlay div
                             const flashContainer = containerRef.current;
                             if (flashContainer) {
-                              const flash = document.createElement('div');
-                              flash.style.position = 'absolute';
-                              flash.style.top = '0';
-                              flash.style.left = '0';
-                              flash.style.right = '0';
-                              flash.style.bottom = '0';
-                              flash.style.backgroundColor = 'rgba(255,255,255,0.2)';
-                              flash.style.pointerEvents = 'none';
-                              flash.style.transition = 'opacity 0.3s ease-out';
-                              flash.style.zIndex = '999';
-                              
-                              flashContainer.appendChild(flash);
-                              
-                              // Fade out
-                              setTimeout(() => {
-                                flash.style.opacity = '0';
+                              try {
+                                const flash = document.createElement('div');
+                                flash.style.position = 'absolute';
+                                flash.style.top = '0';
+                                flash.style.left = '0';
+                                flash.style.right = '0';
+                                flash.style.bottom = '0';
+                                flash.style.backgroundColor = 'rgba(255,255,255,0.2)';
+                                flash.style.pointerEvents = 'none';
+                                flash.style.transition = 'opacity 0.3s ease-out';
+                                flash.style.zIndex = '999';
+                                
+                                flashContainer.appendChild(flash);
+                                console.log("🔄 [DRAG] Added flash element to container");
+                                
+                                // Fade out
                                 setTimeout(() => {
-                                  if (flashContainer.contains(flash)) {
-                                    flashContainer.removeChild(flash);
-                                  }
-                                }, 300);
-                              }, 50);
+                                  flash.style.opacity = '0';
+                                  console.log("🔄 [DRAG] Fading out flash");
+                                  
+                                  setTimeout(() => {
+                                    try {
+                                      if (flashContainer.contains(flash)) {
+                                        flashContainer.removeChild(flash);
+                                        console.log("🔄 [DRAG] Removed flash element");
+                                      } else {
+                                        console.log("🔄 [DRAG] Flash element already removed");
+                                      }
+                                    } catch (err) {
+                                      console.error("🔄 [DRAG] Error removing flash:", err);
+                                    }
+                                  }, 300);
+                                }, 50);
+                              } catch (err) {
+                                console.error("🔄 [DRAG] Error creating flash:", err);
+                              }
+                            } else {
+                              console.log("🔄 [DRAG] No flash container available");
                             }
                           }
+                        } else {
+                          console.log("🔄 [DRAG] Touch start blocked:", {
+                            hasContainer: !!container,
+                            isRecording,
+                            countdownActive: !!countdown
+                          });
                         }
                       }}
                       onTouchMove={(e) => {
