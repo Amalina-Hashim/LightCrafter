@@ -58,20 +58,6 @@ export default function ARSelfieMode({
   // Initialize camera when modal opens
   useEffect(() => {
     if (isOpen && !stream) {
-      // Show iOS-specific message and set photo mode for better compatibility
-      if (isIOS) {
-        setCameraMode('photo');
-        
-        // Display iOS compatibility message
-        setTimeout(() => {
-          toast({
-            title: "iOS Mode Active",
-            description: "Some features are limited on iOS. Photo mode works best, tap anywhere to place shapes.",
-            duration: 4000
-          });
-        }, 1000);
-      }
-      
       // Delay camera initialization to avoid issues with animation
       const timer = setTimeout(() => {
         initCamera();
