@@ -126,8 +126,8 @@ export default function ARSelfieMode({
           console.log("📷 [CAMERA] Available devices before permission request:", 
             devices.map(d => ({ kind: d.kind, label: d.label || "unlabeled", deviceId: d.deviceId.substring(0, 5) + "..." })));
         }
-      } catch (err) {
-        console.log("📷 [CAMERA] Could not enumerate devices before permission:", err);
+      } catch (err: any) {
+        console.log("📷 [CAMERA] Could not enumerate devices before permission:", err?.message || "Unknown error");
       }
       
       // Custom approach for iOS
@@ -240,8 +240,8 @@ export default function ARSelfieMode({
                   videoRef.current.srcObject = backCameraStream;
                   console.log("📷 [CAMERA] Attached back camera stream to video element");
                 }
-              } catch (err) {
-                console.error("📷 [CAMERA] Back camera switch failed:", err);
+              } catch (err: any) {
+                console.error("📷 [CAMERA] Back camera switch failed:", err?.message || "Unknown error");
                 // Keep using the stream we already have
                 console.log("📷 [CAMERA] Continuing with initial stream");
               }
@@ -304,9 +304,12 @@ export default function ARSelfieMode({
           }
         }, 2000);
         
-      } catch (err) {
+      } catch (err: any) {
         // Handle permission denial or device unavailability
-        console.error("📷 [CAMERA] getUserMedia error:", err, "Name:", err.name, "Message:", err.message);
+        console.error("📷 [CAMERA] getUserMedia error:", 
+          err, 
+          "Name:", err?.name || "Unknown", 
+          "Message:", err?.message || "Unknown error");
         setCameraPermissionDenied(true);
         throw err; // Re-throw for the outer catch
       }
@@ -708,7 +711,20 @@ export default function ARSelfieMode({
       setRecordedVideoURL(null);
     }
     
-    setCameraMode(prev => prev === 'photo' ? 'video' : 'photo');
+    const newMode = cameraMode === 'photo' ? 'video' : 'photo';
+    setCameraMode(newMode);
+    
+    // Show iOS-specific message when switching to video mode
+    if (isIOS && newMode === 'video') {
+      setTimeout(() => {
+        toast({
+          title: "iOS Compatibility",
+          description: "Video recording has limited support on iOS. Tap anywhere to place shapes.",
+          variant: "default",
+          duration: 4000
+        });
+      }, 100);
+    }
   };
   
   const toggleEffects = () => {
@@ -872,10 +888,10 @@ export default function ARSelfieMode({
                   
                   {/* Simple Shape Control */}
                   <div className="absolute inset-0">
-                    {/* Enhanced touch and drag overlay for iOS and mobile */}
+                    {/* Simple tap-to-place overlay for iOS */}
                     <div 
                       className="absolute inset-0 z-10"
-                      style={{ touchAction: 'none' }}
+                      style={{ touchAction: isIOS ? 'auto' : 'none' }}
                       onClick={(e) => {
                         // Move shape to clicked position (more reliable on iOS)
                         const container = containerRef.current;
@@ -926,8 +942,8 @@ export default function ARSelfieMode({
                                   }, 300);
                                 }, 200);
                               }, 10);
-                            } catch (err) {
-                              console.error("🔄 [DRAG-CLICK] Error updating DOM:", err);
+                            } catch (err: any) {
+                              console.error("🔄 [DRAG-CLICK] Error updating DOM:", err?.message || "Unknown error");
                             }
                           }
                           
@@ -1168,11 +1184,11 @@ export default function ARSelfieMode({
                         console.log("🔄 [DRAG] Drag state cleared, final position:", shapePosition);
                       }}
                     ></div>
-                    {/* Instructions hint */}
+                    {/* Instructions hint - iOS specific */}
                     {!isRecording && !capturedImage && !recordedVideoURL && !countdown && (
                       <div className="absolute top-16 left-0 right-0 text-center animate-fade-in-out">
                         <span className="bg-black bg-opacity-50 text-white px-3 py-1 rounded-full text-sm">
-                          Tap to move shape
+                          {isIOS ? "Tap anywhere to place shape" : "Tap and drag to move shape"}
                         </span>
                       </div>
                     )}
@@ -1311,9 +1327,24 @@ export default function ARSelfieMode({
         {/* Center - Capture/Record button */}
         {!capturedImage && !recordedVideoURL ? (
           <button 
-            onClick={cameraMode === 'photo' ? startCountdown : toggleRecording}
+            onClick={
+              // For iOS, disable video recording and show a message
+              () => {
+                if (isIOS && cameraMode === 'video') {
+                  toast({
+                    title: "iOS Limitation",
+                    description: "Video recording is currently limited on iOS. Try photo mode instead.",
+                    variant: "default",
+                    duration: 3000
+                  });
+                  return;
+                }
+                
+                cameraMode === 'photo' ? startCountdown() : toggleRecording();
+              }
+            }
             disabled={!isCameraReady || (cameraMode === 'photo' && countdown !== null)}
-            className={`w-16 h-16 rounded-full ${isRecording ? 'bg-red-500' : 'bg-white'} flex items-center justify-center disabled:opacity-50 ${isRecording ? 'border-4 border-white' : ''}`}
+            className={`w-16 h-16 rounded-full ${isRecording ? 'bg-red-500' : 'bg-white'} flex items-center justify-center disabled:opacity-50 ${isRecording ? 'border-4 border-white' : ''} ${isIOS && cameraMode === 'video' ? 'opacity-70' : ''}`}
           >
             {cameraMode === 'photo' || !isRecording ? (
               <div className={`${isRecording ? 'w-8 h-8 rounded-sm' : 'w-14 h-14 rounded-full border-2 border-gray-300'}`}></div>
