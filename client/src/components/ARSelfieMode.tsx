@@ -401,24 +401,42 @@ export default function ARSelfieMode({
   }, [toast]);
   
   const toggleRecording = useCallback(() => {
+    console.log("🎥 [RECORD-DEBUG] Toggle recording called. Current state:", isRecording ? "RECORDING" : "NOT RECORDING");
+    
     if (isRecording) {
+      console.log("🎥 [RECORD-DEBUG] Stopping recording...");
       // Stop recording
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        console.log("🎥 [RECORD-DEBUG] MediaRecorder exists and active, stopping it now");
         mediaRecorderRef.current.stop();
+      } else {
+        console.log("🎥 [RECORD-DEBUG] MediaRecorder not available or already inactive", {
+          exists: !!mediaRecorderRef.current,
+          state: mediaRecorderRef.current?.state
+        });
       }
       
       if (recordingTimerRef.current) {
+        console.log("🎥 [RECORD-DEBUG] Clearing recording timer");
         window.clearInterval(recordingTimerRef.current);
         recordingTimerRef.current = null;
+      } else {
+        console.log("🎥 [RECORD-DEBUG] No recording timer to clear");
       }
     } else {
+      console.log("🎥 [RECORD-DEBUG] Starting recording...");
       // Start recording
       startRecording();
     }
   }, [isRecording]);
   
   const startRecording = useCallback(() => {
+    console.log("🎥 [RECORD-DEBUG] startRecording called");
+    console.log("🎥 [RECORD-DEBUG] Checking if MediaRecorder exists in browser:", 
+                typeof MediaRecorder !== 'undefined' ? "Yes" : "No");
+    
     if (!stream) {
+      console.log("🎥 [RECORD-DEBUG] No stream available for recording!");
       toast({
         title: "Camera Error",
         description: "No camera stream available. Please restart the camera.",
@@ -427,8 +445,39 @@ export default function ARSelfieMode({
       return;
     }
     
+    console.log("🎥 [RECORD-DEBUG] Stream available and active:", stream.active);
+    console.log("🎥 [RECORD-DEBUG] Video tracks:", stream.getVideoTracks().length);
+    console.log("🎥 [RECORD-DEBUG] Audio tracks:", stream.getAudioTracks().length);
+    
+    try {
+      // Check if browser supports MediaRecorder
+      if (typeof MediaRecorder === 'undefined') {
+        throw new Error("MediaRecorder not supported in this browser");
+      }
+      
+      // Check if the stream is valid for recording
+      if (!stream.active) {
+        throw new Error("Stream is not active");
+      }
+      
+      // Check if we have video tracks
+      if (stream.getVideoTracks().length === 0) {
+        throw new Error("No video tracks in stream");
+      }
+    } catch (error) {
+      console.error("🎥 [RECORD-DEBUG] Pre-recording check failed:", error);
+      toast({
+        title: "Recording not supported",
+        description: "Your browser doesn't support video recording or camera is not available.",
+        variant: "destructive"
+      });
+      return;
+    }
+    
     recordedChunksRef.current = [];
     setRecordingTime(0);
+    
+    console.log("🎥 [RECORD-DEBUG] Preparing to create MediaRecorder instance...");
     
     try {
       console.log("🎥 Starting iOS-enhanced video recording...");
