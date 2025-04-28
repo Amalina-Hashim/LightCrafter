@@ -402,13 +402,23 @@ export default function ARSelfieMode({
   
   const toggleRecording = useCallback(() => {
     console.log("🎥 [RECORD-DEBUG] Toggle recording called. Current state:", isRecording ? "RECORDING" : "NOT RECORDING");
+    console.log("🎥 [RECORD-DEBUG] Device info:", { isIOS, userAgent: navigator.userAgent });
+    console.log("🎥 [RECORD-DEBUG] Stream status:", stream ? "Available" : "Not available", stream?.active ? "Active" : "Inactive");
     
     if (isRecording) {
       console.log("🎥 [RECORD-DEBUG] Stopping recording...");
       // Stop recording
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
         console.log("🎥 [RECORD-DEBUG] MediaRecorder exists and active, stopping it now");
-        mediaRecorderRef.current.stop();
+        console.log("🎥 [RECORD-DEBUG] MediaRecorder state:", mediaRecorderRef.current.state);
+        console.log("🎥 [RECORD-DEBUG] MediaRecorder mimeType:", mediaRecorderRef.current.mimeType || "default");
+        
+        try {
+          mediaRecorderRef.current.stop();
+          console.log("🎥 [RECORD-DEBUG] MediaRecorder successfully stopped");
+        } catch (error) {
+          console.error("🎥 [RECORD-DEBUG] Error stopping MediaRecorder:", error);
+        }
       } else {
         console.log("🎥 [RECORD-DEBUG] MediaRecorder not available or already inactive", {
           exists: !!mediaRecorderRef.current,
@@ -425,10 +435,13 @@ export default function ARSelfieMode({
       }
     } else {
       console.log("🎥 [RECORD-DEBUG] Starting recording...");
+      console.log("🎥 [RECORD-DEBUG] MediaRecorder availability:", typeof MediaRecorder !== 'undefined' ? "Available" : "Not available");
+      console.log("🎥 [RECORD-DEBUG] Camera mode:", cameraMode);
+      
       // Start recording
       startRecording();
     }
-  }, [isRecording]);
+  }, [isRecording, stream, isIOS, cameraMode]);
   
   const startRecording = useCallback(() => {
     console.log("🎥 [RECORD-DEBUG] startRecording called");
@@ -1378,20 +1391,18 @@ export default function ARSelfieMode({
         {/* Center - Capture/Record button */}
         {!capturedImage && !recordedVideoURL ? (
           <button 
-            onClick={
-              () => {
-                console.log("🎮 [RECORD-BUTTON] Button clicked! Camera mode:", cameraMode);
-                console.log("🎮 [RECORD-BUTTON] Device info:", { isIOS, browser: navigator.userAgent });
-                
-                if (cameraMode === 'photo') {
-                  console.log("🎮 [RECORD-BUTTON] Starting photo countdown");
-                  startCountdown();
-                } else {
-                  console.log("🎮 [RECORD-BUTTON] Toggling video recording...");
-                  toggleRecording();
-                }
+            onClick={() => {
+              console.log("🎮 [RECORD-BUTTON] Button clicked! Camera mode:", cameraMode);
+              console.log("🎮 [RECORD-BUTTON] Device info:", { isIOS, browser: navigator.userAgent });
+              
+              if (cameraMode === 'photo') {
+                console.log("🎮 [RECORD-BUTTON] Starting photo countdown");
+                startCountdown();
+              } else {
+                console.log("🎮 [RECORD-BUTTON] Toggling video recording...");
+                toggleRecording();
               }
-            }
+            }}
             disabled={!isCameraReady || (cameraMode === 'photo' && countdown !== null)}
             className={`w-16 h-16 rounded-full ${isRecording ? 'bg-red-500' : 'bg-white'} flex items-center justify-center disabled:opacity-50 ${isRecording ? 'border-4 border-white' : ''} ${isIOS && cameraMode === 'video' ? 'opacity-70' : ''}`}
           >
