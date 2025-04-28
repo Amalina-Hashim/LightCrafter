@@ -1379,19 +1379,17 @@ export default function ARSelfieMode({
         {!capturedImage && !recordedVideoURL ? (
           <button 
             onClick={
-              // For iOS, disable video recording and show a message
               () => {
-                if (isIOS && cameraMode === 'video') {
-                  toast({
-                    title: "iOS Limitation",
-                    description: "Video recording is currently limited on iOS. Try photo mode instead.",
-                    variant: "default",
-                    duration: 3000
-                  });
-                  return;
-                }
+                console.log("🎮 [RECORD-BUTTON] Button clicked! Camera mode:", cameraMode);
+                console.log("🎮 [RECORD-BUTTON] Device info:", { isIOS, browser: navigator.userAgent });
                 
-                cameraMode === 'photo' ? startCountdown() : toggleRecording();
+                if (cameraMode === 'photo') {
+                  console.log("🎮 [RECORD-BUTTON] Starting photo countdown");
+                  startCountdown();
+                } else {
+                  console.log("🎮 [RECORD-BUTTON] Toggling video recording...");
+                  toggleRecording();
+                }
               }
             }
             disabled={!isCameraReady || (cameraMode === 'photo' && countdown !== null)}
