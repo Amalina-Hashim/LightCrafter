@@ -370,6 +370,11 @@ export default function ARSelfieMode({
   }, [countdown]);
   
   const startCountdown = () => {
+    // Ensure effects are visible when taking photos
+    if (!showEffects) {
+      console.log("📸 [PHOTO] Automatically enabling effects for photo capture");
+      setShowEffects(true);
+    }
     setCountdown(3); // 3 second countdown
   };
   
@@ -404,6 +409,12 @@ export default function ARSelfieMode({
     console.log("🎥 [RECORD-DEBUG] Toggle recording called. Current state:", isRecording ? "RECORDING" : "NOT RECORDING");
     console.log("🎥 [RECORD-DEBUG] Device info:", { isIOS, userAgent: navigator.userAgent });
     console.log("🎥 [RECORD-DEBUG] Stream status:", stream ? "Available" : "Not available", stream?.active ? "Active" : "Inactive");
+    
+    // Ensure effects are visible before recording starts
+    if (!isRecording && !showEffects) {
+      console.log("🎥 [RECORD-DEBUG] Automatically enabling effects for recording");
+      setShowEffects(true);
+    }
     
     if (isRecording) {
       console.log("🎥 [RECORD-DEBUG] Stopping recording...");
@@ -441,7 +452,7 @@ export default function ARSelfieMode({
       // Start recording
       startRecording();
     }
-  }, [isRecording, stream, isIOS, cameraMode]);
+  }, [isRecording, stream, isIOS, cameraMode, showEffects]);
   
   const startRecording = useCallback(() => {
     console.log("🎥 [RECORD-DEBUG] startRecording called");
