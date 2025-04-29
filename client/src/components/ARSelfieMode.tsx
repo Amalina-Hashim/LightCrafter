@@ -113,6 +113,17 @@ export default function ARSelfieMode({
         localStorage.removeItem('ar_recording_thumbnail');
         console.log("🧹 Cleaned up thumbnail on component unmount");
       }
+      
+      // Clean up canvas-based recording resources
+      if (canvasStreamRef.current) {
+        console.log("🎬 [CANVAS-RECORD] Cleaning up canvas stream tracks on unmount");
+        canvasStreamRef.current.getTracks().forEach(track => track.stop());
+        canvasStreamRef.current = null;
+      }
+      
+      // Clear canvas reference
+      canvasRef.current = null;
+      canvasContextRef.current = null;
     };
   }, [isOpen]);
   
@@ -550,6 +561,19 @@ export default function ARSelfieMode({
         exists: !!mediaRecorderRef.current,
         state: mediaRecorderRef.current?.state
       });
+    }
+    
+    // Clean up canvas-based recording resources
+    if (canvasStreamRef.current) {
+      console.log("🎬 [CANVAS-RECORD] Cleaning up canvas stream tracks");
+      canvasStreamRef.current.getTracks().forEach(track => {
+        if (track.kind === 'video') { // Only stop video tracks from canvas
+          console.log("🎬 [CANVAS-RECORD] Stopping canvas video track");
+          track.stop();
+        }
+      });
+      // Clear the canvas stream reference
+      canvasStreamRef.current = null;
     }
     
     if (recordingTimerRef.current) {
