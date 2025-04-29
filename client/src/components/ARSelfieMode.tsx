@@ -800,7 +800,8 @@ export default function ARSelfieMode({
   };
   
   const toggleEffects = () => {
-    setShowEffects(!showEffects);
+    console.log("🎬 [EFFECTS] Toggling effects from", showEffects, "to", !showEffects);
+    setShowEffects(prev => !prev);
   };
   
   const formatTime = (seconds: number) => {
@@ -1180,23 +1181,26 @@ export default function ARSelfieMode({
                           });
                           
                           // iOS-specific: Use direct DOM manipulation first for immediate feedback
-                          if (isIOS) {
-                            try {
-                              // Get all shape elements by class
-                              const shapeElements = document.querySelectorAll('.shape-draggable');
-                              console.log("🔄 [DRAG] Shape elements found:", shapeElements.length);
-                              
-                              // Apply style directly to each shape for immediate visual feedback
-                              shapeElements.forEach(el => {
-                                if (el instanceof HTMLElement) {
-                                  el.style.left = `${x}%`;
-                                  el.style.top = `${y}%`;
-                                  el.style.transition = 'left 0.05s linear, top 0.05s linear';
-                                }
-                              });
-                            } catch (err: any) {
-                              console.error("🔄 [DRAG] Error directly updating DOM:", err?.message || "Unknown error");
-                            }
+                          // Apply direct DOM updates for all devices for smoother rendering
+                          try {
+                            // Get all shape elements by class
+                            const shapeElements = document.querySelectorAll('.shape-draggable');
+                            console.log("🔄 [DRAG] Shape elements found:", shapeElements.length);
+                            
+                            // Apply style directly to each shape for immediate visual feedback
+                            shapeElements.forEach(el => {
+                              if (el instanceof HTMLElement) {
+                                // Use transform instead of left/top for better performance
+                                el.style.transform = `translate(${x}%, ${y}%)`;
+                                // Also update left/top as fallback
+                                el.style.left = `${x}%`;
+                                el.style.top = `${y}%`;
+                                // Remove transition to avoid lag
+                                el.style.transition = 'none';
+                              }
+                            });
+                          } catch (err: any) {
+                            console.error("🔄 [DRAG] Error directly updating DOM:", err?.message || "Unknown error");
                           }
                           
                           // Then use React state for consistent data model
@@ -1233,27 +1237,28 @@ export default function ARSelfieMode({
                         e.preventDefault();
                         e.stopPropagation();
                         
-                        // Fix for iOS touch event handling
-                        if (isIOS) {
-                          try {
-                            console.log("🔄 [DRAG] iOS touch end handling");
-                            // Reset all transition effects
-                            const shapeElements = document.querySelectorAll('.shape-draggable');
-                            shapeElements.forEach(el => {
-                              if (el instanceof HTMLElement) {
-                                el.style.transition = '';
-                                console.log("🔄 [DRAG] Reset transition on element:", el.className);
-                              }
-                            });
-                            
-                            // Force a document redraw to ensure iOS updates the UI
+                        // Fix for touch event handling on all devices
+                        try {
+                          console.log("🔄 [DRAG] Touch end handling");
+                          // Reset all transition effects for smoother animations
+                          const shapeElements = document.querySelectorAll('.shape-draggable');
+                          shapeElements.forEach(el => {
+                            if (el instanceof HTMLElement) {
+                              // Restore transitions for smooth future interactions
+                              el.style.transition = 'transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+                              console.log("🔄 [DRAG] Reset transition on element:", el.className);
+                            }
+                          });
+                          
+                          // Force a document redraw to ensure visual updates
+                          if (isIOS) {
                             document.body.style.minHeight = (document.body.offsetHeight + 1) + 'px';
                             setTimeout(() => {
                               document.body.style.minHeight = '';
                             }, 5);
-                          } catch (err: any) {
-                            console.error("🔄 [DRAG] Error in iOS touch end handling:", err?.message || "Unknown error");
                           }
+                        } catch (err: any) {
+                          console.error("🔄 [DRAG] Error in touch end handling:", err?.message || "Unknown error");
                         }
                         
                         setIsDraggingShape(false);
