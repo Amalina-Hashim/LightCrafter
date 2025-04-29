@@ -4,6 +4,21 @@ import html2canvas from 'html2canvas';
 import { useToast } from '@/hooks/use-toast';
 import { LightMode, ShapeType, ColorTheme, ColorValues } from '@/types';
 
+// Constants for video recording
+const VIDEO_RECORDING_QUALITY = {
+  width: { ideal: 1280 },
+  height: { ideal: 720 },
+  frameRate: { ideal: 30 }
+};
+
+// MIME types for recording
+const PREFERRED_MIME_TYPES = [
+  'video/webm;codecs=vp9,opus',
+  'video/webm;codecs=vp8,opus',
+  'video/webm',
+  'video/mp4'
+];
+
 interface ARSelfieModeProps {
   isOpen: boolean;
   onClose: () => void;
@@ -47,6 +62,11 @@ export default function ARSelfieMode({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
   const recordingTimerRef = useRef<number | null>(null);
+  
+  // Canvas-based recording
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const canvasStreamRef = useRef<MediaStream | null>(null);
+  const canvasContextRef = useRef<CanvasRenderingContext2D | null>(null);
   
   // Shape positioning state
   const [shapePosition, setShapePosition] = useState({ x: 50, y: 50 });
@@ -585,6 +605,181 @@ export default function ARSelfieMode({
     }
   };
   
+  // Setup canvas for recording with overlaid shapes
+  const setupCanvasRecording = () => {
+    console.log("🎬 [CANVAS-RECORD] Setting up canvas-based recording with shape overlay");
+    
+    if (!videoRef.current || !containerRef.current) {
+      console.error("🎬 [CANVAS-RECORD] Video or container element not available");
+      return null;
+    }
+    
+    try {
+      // Create a canvas element if it doesn't exist
+      if (!canvasRef.current) {
+        console.log("🎬 [CANVAS-RECORD] Creating new canvas element");
+        const canvas = document.createElement('canvas');
+        canvas.width = videoRef.current.videoWidth || 1280;
+        canvas.height = videoRef.current.videoHeight || 720;
+        canvasRef.current = canvas;
+        
+        // Set up canvas context
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          console.error("🎬 [CANVAS-RECORD] Failed to get canvas context");
+          return null;
+        }
+        canvasContextRef.current = ctx;
+      }
+      
+      // Draw video and shapes to canvas on animation frame
+      const drawFrameToCanvas = () => {
+        if (!videoRef.current || !canvasRef.current || !canvasContextRef.current) return;
+        
+        const canvas = canvasRef.current;
+        const ctx = canvasContextRef.current;
+        const video = videoRef.current;
+        
+        // Ensure canvas dimensions match video
+        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+          canvas.width = video.videoWidth || 1280;
+          canvas.height = video.videoHeight || 720;
+        }
+        
+        // Clear canvas
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // Draw video frame
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        
+        // Draw shape overlay
+        // Calculate positions and sizes relative to canvas
+        const shapeSize = calculateShapeSize() * (canvas.width / containerRef.current!.offsetWidth);
+        const xPosition = canvas.width * (shapePosition.x / 100);
+        const yPosition = canvas.height * (shapePosition.y / 100);
+        
+        // Set up colors and effects
+        const projectionColor = colorValues[currentColor].rgbBright;
+        ctx.fillStyle = colorValues[currentColor].rgbBright;
+        ctx.strokeStyle = projectionColor;
+        ctx.lineWidth = 2;
+        
+        // Apply shadow/glow effect
+        ctx.shadowColor = projectionColor;
+        ctx.shadowBlur = 15;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+        
+        // Draw the appropriate shape
+        ctx.save();
+        ctx.translate(xPosition, yPosition);
+        
+        switch (currentShape) {
+          case 'star':
+            // Draw a star
+            const outerRadius = shapeSize / 2;
+            const innerRadius = outerRadius * 0.4;
+            const spikes = 5;
+            
+            ctx.beginPath();
+            for (let i = 0; i < spikes * 2; i++) {
+              const radius = i % 2 === 0 ? outerRadius : innerRadius;
+              const angle = (Math.PI / spikes) * i;
+              const x = Math.cos(angle) * radius;
+              const y = Math.sin(angle) * radius;
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            break;
+            
+          case 'moon':
+            // Draw a crescent moon
+            ctx.beginPath();
+            ctx.arc(0, 0, shapeSize / 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            
+            // Cut out a part to make it a crescent
+            ctx.shadowColor = 'transparent';
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.beginPath();
+            ctx.arc(shapeSize * 0.15, 0, shapeSize * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalCompositeOperation = 'source-over';
+            break;
+            
+          case 'orb':
+            // Draw a circle
+            ctx.beginPath();
+            ctx.arc(0, 0, shapeSize / 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            break;
+            
+          case 'lotus':
+            // Draw a simple lotus shape with curves
+            const petalSize = shapeSize / 2;
+            ctx.beginPath();
+            
+            // Draw 8 petals
+            for (let i = 0; i < 8; i++) {
+              const angle = (Math.PI / 4) * i;
+              const controlX = Math.cos(angle) * petalSize * 1.5;
+              const controlY = Math.sin(angle) * petalSize * 1.5;
+              
+              ctx.moveTo(0, 0);
+              ctx.quadraticCurveTo(controlX, controlY, Math.cos(angle) * petalSize, Math.sin(angle) * petalSize);
+            }
+            
+            ctx.fill();
+            ctx.stroke();
+            break;
+        }
+        
+        ctx.restore();
+        
+        // Continue animation loop if recording
+        if (isRecording && canvasStreamRef.current) {
+          requestAnimationFrame(drawFrameToCanvas);
+        }
+      };
+      
+      // Start drawing frames
+      drawFrameToCanvas();
+      
+      // If we already have a canvas stream, return it
+      if (canvasStreamRef.current) {
+        return canvasStreamRef.current;
+      }
+      
+      // Otherwise create a new stream from the canvas
+      console.log("🎬 [CANVAS-RECORD] Creating canvas stream");
+      const canvasStream = canvasRef.current.captureStream(30); // 30fps
+      
+      // If we have audio track, add it to the canvas stream
+      if (stream) {
+        const audioTrack = stream.getAudioTracks()[0];
+        if (audioTrack) {
+          console.log("🎬 [CANVAS-RECORD] Adding audio track to canvas stream");
+          canvasStream.addTrack(audioTrack);
+        }
+      }
+      
+      canvasStreamRef.current = canvasStream;
+      
+      // Start animation loop
+      requestAnimationFrame(drawFrameToCanvas);
+      
+      return canvasStream;
+    } catch (error) {
+      console.error("🎬 [CANVAS-RECORD] Error setting up canvas recording:", error);
+      return null;
+    }
+  };
+  
   // Function to start recording
   async function startRecording() {
     console.log("🎥 [RECORD-DEBUG] startRecording called");
@@ -711,8 +906,16 @@ export default function ARSelfieMode({
       
       console.log("🎥 MediaRecorder options:", options);
       
+      // Set up canvas-based recording to include shapes
+      console.log("🎥 [RECORD-DEBUG] Setting up canvas-based recording to include shapes");
+      const canvasStream = setupCanvasRecording();
+      
+      // If canvas stream setup failed, fall back to normal recording
+      const recordingStream = canvasStream || stream;
+      console.log("🎥 [RECORD-DEBUG] Using stream type:", canvasStream ? "canvas with shapes" : "regular camera");
+      
       // Create recorder with platform-specific optimizations
-      const mediaRecorder = new MediaRecorder(stream, options);
+      const mediaRecorder = new MediaRecorder(recordingStream, options);
       
       // Enhanced data collection logic
       mediaRecorder.ondataavailable = (event) => {
