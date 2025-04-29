@@ -415,6 +415,20 @@ export default function ARSelfieMode({
     // CRITICAL FIX: Force effects to be visible before recording
     // This must happen first, before any other recording logic
     console.log("🎥 [RECORD-DEBUG] CRITICAL FIX: Force-enabling effects for recording");
+    
+    // Force showEffects to true using a direct DOM approach - this avoids React re-render issues
+    // that might be causing our shapes to disappear
+    const shapeElements = document.querySelectorAll('.shape-overlay');
+    shapeElements.forEach(element => {
+      if (element instanceof HTMLElement) {
+        element.style.opacity = '1';
+        element.style.visibility = 'visible';
+        element.style.display = 'block';
+        console.log("🎥 [RECORD-DEBUG] Forcing shape element visibility:", element);
+      }
+    });
+    
+    // Now also set the state for React's tracking
     setShowEffects(true);
     
     // Handle stopping recording
@@ -915,6 +929,7 @@ export default function ARSelfieMode({
       filter: showEffects ? `drop-shadow(0 0 10px ${projectionColor})` : 'none',
       WebkitFilter: showEffects ? `drop-shadow(0 0 10px ${projectionColor})` : 'none',
       opacity: showEffects ? 1 : 0.4,
+      zIndex: 50, // Make sure shape is always on top of video
     } as React.CSSProperties;
     
     const svgStyle = {
@@ -922,13 +937,13 @@ export default function ARSelfieMode({
       height: '100%',
       fill: color,
       stroke: 'none',
-      userSelect: 'none', // Prevent selection during drag
-    };
+      pointerEvents: 'none', // Allow drag events to pass through
+    } as React.CSSProperties;
     
     switch (currentShape) {
       case 'star':
         return (
-          <div style={shapeStyle}>
+          <div className="shape-overlay" style={shapeStyle}>
             <svg viewBox="0 0 100 100" style={svgStyle} xmlns="http://www.w3.org/2000/svg">
               <path d="M50 0 L61 38 L100 38 L69 61 L82 100 L50 77 L18 100 L31 61 L0 38 L39 38 Z" />
             </svg>
@@ -936,7 +951,7 @@ export default function ARSelfieMode({
         );
       case 'moon':
         return (
-          <div style={shapeStyle}>
+          <div className="shape-overlay" style={shapeStyle}>
             <svg viewBox="0 0 100 100" style={svgStyle} xmlns="http://www.w3.org/2000/svg">
               <path d="M50 0 A50 50 0 0 0 50 100 A50 50 0 0 0 50 0 M75 25 A30 30 0 0 1 75 75 A30 30 0 0 1 75 25" />
             </svg>
@@ -944,7 +959,7 @@ export default function ARSelfieMode({
         );
       case 'orb':
         return (
-          <div style={shapeStyle}>
+          <div className="shape-overlay" style={shapeStyle}>
             <svg viewBox="0 0 100 100" style={svgStyle} xmlns="http://www.w3.org/2000/svg">
               <circle cx="50" cy="50" r="50" />
             </svg>
@@ -952,7 +967,7 @@ export default function ARSelfieMode({
         );
       case 'lotus':
         return (
-          <div style={shapeStyle}>
+          <div className="shape-overlay" style={shapeStyle}>
             <svg viewBox="0 0 100 100" style={svgStyle} xmlns="http://www.w3.org/2000/svg">
               <path d="M50 0 C60 25 90 25 90 50 C90 75 60 75 50 100 C40 75 10 75 10 50 C10 25 40 25 50 0" />
             </svg>
