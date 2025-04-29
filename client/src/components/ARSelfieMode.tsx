@@ -682,32 +682,37 @@ export default function ARSelfieMode({
         const xPosition = canvas.width * (shapePosition.x / 100);
         const yPosition = canvas.height * (shapePosition.y / 100);
         
-        // Set up colors and effects
+        // Set up colors and effects - enhanced for better visibility
         const projectionColor = colorValues[currentColor].rgbBright;
-        ctx.fillStyle = colorValues[currentColor].rgbBright;
-        ctx.strokeStyle = projectionColor;
-        ctx.lineWidth = 2;
         
-        // Apply shadow/glow effect
+        // Use the brightest color possible for recording
+        ctx.fillStyle = projectionColor;
+        ctx.strokeStyle = 'white'; // White stroke makes colors pop more
+        ctx.lineWidth = 3; // Thicker line for better visibility
+        
+        // Apply stronger shadow/glow effect
         ctx.shadowColor = projectionColor;
-        ctx.shadowBlur = 15;
+        ctx.shadowBlur = 20; // Increased blur for stronger glow
         ctx.shadowOffsetX = 0;
         ctx.shadowOffsetY = 0;
+        
+        // Set global composite operation for more vibrant colors
+        ctx.globalCompositeOperation = 'lighter';
         
         // Draw the appropriate shape
         ctx.save();
         ctx.translate(xPosition, yPosition);
         
         switch (currentShape) {
-          case 'star':
+          case 'star': {
             // Draw a star
-            const outerRadius = shapeSize / 2;
-            const innerRadius = outerRadius * 0.4;
+            const starOuterRadius = shapeSize / 2;
+            const starInnerRadius = starOuterRadius * 0.4;
             const spikes = 5;
             
             ctx.beginPath();
             for (let i = 0; i < spikes * 2; i++) {
-              const radius = i % 2 === 0 ? outerRadius : innerRadius;
+              const radius = i % 2 === 0 ? starOuterRadius : starInnerRadius;
               const angle = (Math.PI / spikes) * i;
               const x = Math.cos(angle) * radius;
               const y = Math.sin(angle) * radius;
@@ -718,32 +723,48 @@ export default function ARSelfieMode({
             ctx.fill();
             ctx.stroke();
             break;
+          }
             
-          case 'moon':
-            // Draw a crescent moon
+          case 'moon': {
+            // For the moon, we need a different approach to preserve color
+            // Draw the crescent moon directly instead of using composite operations
+            // This approach makes the color more visible in recordings
+            
+            // Define angles and radius variables in this block scope
+            const startAngle = Math.PI * 0.3;  // Starting angle
+            const endAngle = Math.PI * 1.7;    // Ending angle
+            const innerRadius = shapeSize * 0.35;
+            
             ctx.beginPath();
+            
+            // Start with a complete circle
             ctx.arc(0, 0, shapeSize / 2, 0, Math.PI * 2);
+            
+            // Move to end of first arc
+            ctx.moveTo(Math.cos(endAngle) * (shapeSize / 2), Math.sin(endAngle) * (shapeSize / 2));
+            
+            // Draw the inner arc in reverse
+            ctx.arc(shapeSize * 0.15, 0, innerRadius, endAngle, startAngle, true);
+            
+            // Close the path back to outer arc
+            ctx.lineTo(Math.cos(startAngle) * (shapeSize / 2), Math.sin(startAngle) * (shapeSize / 2));
+            
+            // Fill and stroke
             ctx.fill();
             ctx.stroke();
-            
-            // Cut out a part to make it a crescent
-            ctx.shadowColor = 'transparent';
-            ctx.globalCompositeOperation = 'destination-out';
-            ctx.beginPath();
-            ctx.arc(shapeSize * 0.15, 0, shapeSize * 0.4, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.globalCompositeOperation = 'source-over';
             break;
+          }
             
-          case 'orb':
+          case 'orb': {
             // Draw a circle
             ctx.beginPath();
             ctx.arc(0, 0, shapeSize / 2, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
             break;
+          }
             
-          case 'lotus':
+          case 'lotus': {
             // Draw a simple lotus shape with curves
             const petalSize = shapeSize / 2;
             ctx.beginPath();
@@ -761,8 +782,11 @@ export default function ARSelfieMode({
             ctx.fill();
             ctx.stroke();
             break;
+          }
         }
         
+        // Reset composite operation to default before restoring context
+        ctx.globalCompositeOperation = 'source-over';
         ctx.restore();
         
         // Continue animation loop if recording
