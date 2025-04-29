@@ -382,10 +382,43 @@ export default function ARSelfieMode({
     if (!containerRef.current) return;
     
     try {
+      // Force visibility of shapes and colors right before capture
+      const shapeElements = document.querySelectorAll('.shape-overlay');
+      shapeElements.forEach(element => {
+        if (element instanceof HTMLElement) {
+          element.style.opacity = '1';
+          element.style.visibility = 'visible';
+          element.style.display = 'block';
+          element.style.zIndex = '9999';
+          
+          // Add shadow/glow effect
+          const color = colorValues[currentColor];
+          element.style.filter = `drop-shadow(0 0 10px ${color.rgbBright})`;
+          // @ts-ignore - WebKit browsers need this
+          element.style.webkitFilter = `drop-shadow(0 0 10px ${color.rgbBright})`;
+          
+          // Find and force SVG color
+          const svg = element.querySelector('svg');
+          if (svg) {
+            svg.style.fill = color.rgb;
+          }
+        }
+      });
+      
+      // Use a delay to ensure all style changes are applied
+      await new Promise(resolve => setTimeout(resolve, 50));
+      
+      // Attempt to render entire container including video and shapes
       const canvas = await html2canvas(containerRef.current, {
         useCORS: true,
         allowTaint: true,
         backgroundColor: null,
+        logging: true,
+        scale: 2, // Higher resolution
+        ignoreElements: (element) => {
+          // Don't ignore any elements to make sure shapes are captured
+          return false;
+        }
       });
       
       const image = canvas.toDataURL('image/png');
@@ -403,7 +436,7 @@ export default function ARSelfieMode({
         variant: "destructive"
       });
     }
-  }, [toast]);
+  }, [toast, currentColor, colorValues]);
   
   // Function to handle video recording
   function toggleRecording() {
@@ -430,7 +463,8 @@ export default function ARSelfieMode({
         // Add shadow/glow effect
         const color = colorValues[currentColor];
         element.style.filter = `drop-shadow(0 0 10px ${color.rgbBright})`;
-        element.style.WebkitFilter = `drop-shadow(0 0 10px ${color.rgbBright})`;
+        // @ts-ignore - WebKit browsers need this
+        element.style.webkitFilter = `drop-shadow(0 0 10px ${color.rgbBright})`;
         
         // Find and force SVG color
         const svg = element.querySelector('svg');
@@ -501,11 +535,64 @@ export default function ARSelfieMode({
     }
   }
   
+  // Function to capture the entire view including shapes and video
+  const captureARView = async () => {
+    if (!containerRef.current) return null;
+    
+    try {
+      // Force all shapes to be visible with maximum opacity and effects
+      const shapeElements = document.querySelectorAll('.shape-overlay');
+      shapeElements.forEach(element => {
+        if (element instanceof HTMLElement) {
+          element.style.opacity = '1';
+          element.style.visibility = 'visible';
+          element.style.display = 'block';
+          element.style.zIndex = '9999';
+          
+          const color = colorValues[currentColor];
+          element.style.filter = `drop-shadow(0 0 10px ${color.rgbBright})`;
+          // @ts-ignore
+          element.style.webkitFilter = `drop-shadow(0 0 10px ${color.rgbBright})`;
+          
+          const svg = element.querySelector('svg');
+          if (svg) {
+            svg.style.fill = color.rgb;
+          }
+        }
+      });
+      
+      // Small delay to ensure all styles are applied
+      await new Promise(resolve => setTimeout(resolve, 50));
+      
+      const canvas = await html2canvas(containerRef.current, {
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: null,
+        logging: true,
+        scale: 2, // Higher resolution
+      });
+      
+      return canvas.toDataURL('image/png');
+    } catch (error) {
+      console.error('Error capturing AR view:', error);
+      return null;
+    }
+  };
+  
   // Function to start recording
-  function startRecording() {
+  async function startRecording() {
     console.log("🎥 [RECORD-DEBUG] startRecording called");
     console.log("🎥 [RECORD-DEBUG] Checking if MediaRecorder exists in browser:", 
                 typeof MediaRecorder !== 'undefined' ? "Yes" : "No");
+    
+    // First, take a screenshot of the current view with shapes and colors
+    console.log("🎥 [RECORD-DEBUG] Capturing current view with shapes for thumbnail/preview");
+    const screenshotWithShapes = await captureARView();
+    if (screenshotWithShapes) {
+      console.log("🎥 [RECORD-DEBUG] Successfully captured view with shapes");
+      // Store this for later use when showing the recorded video
+      localStorage.setItem('ar_recording_thumbnail', screenshotWithShapes);
+    }
     
     if (!stream) {
       console.log("🎥 [RECORD-DEBUG] No stream available for recording!");
