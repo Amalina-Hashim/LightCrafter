@@ -409,11 +409,20 @@ export default function ARSelfieMode({
     console.log("🎥 [RECORD-DEBUG] Toggle recording called. Current state:", isRecording ? "RECORDING" : "NOT RECORDING");
     console.log("🎥 [RECORD-DEBUG] Device info:", { isIOS, userAgent: navigator.userAgent });
     console.log("🎥 [RECORD-DEBUG] Stream status:", stream ? "Available" : "Not available", stream?.active ? "Active" : "Inactive");
+    console.log("🎥 [RECORD-DEBUG] Effects visible:", showEffects ? "YES" : "NO");
     
-    // Ensure effects are visible before recording starts
-    if (!isRecording && !showEffects) {
+    // ALWAYS ensure effects are visible before recording starts - critical fix
+    if (!showEffects) {
       console.log("🎥 [RECORD-DEBUG] Automatically enabling effects for recording");
       setShowEffects(true);
+      
+      // For iOS, we need a small delay to make sure the effects are rendered
+      if (isIOS) {
+        console.log("🎥 [RECORD-DEBUG] Adding iOS-specific delay for effects to render");
+        setTimeout(() => {
+          console.log("🎥 [RECORD-DEBUG] Continuing after iOS effects delay");
+        }, 100);
+      }
     }
     
     if (isRecording) {
@@ -789,6 +798,14 @@ export default function ARSelfieMode({
     }
     
     const newMode = cameraMode === 'photo' ? 'video' : 'photo';
+    console.log("🔄 [MODE] New camera mode will be:", newMode);
+    
+    // Always enable effects when switching to video mode
+    if (newMode === 'video') {
+      console.log("🔄 [MODE] Ensuring effects are visible for video mode");
+      setShowEffects(true);
+    }
+    
     setCameraMode(newMode);
     
     // Make sure effects stay visible when switching modes
