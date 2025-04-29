@@ -963,7 +963,7 @@ export default function ARSelfieMode({
               )}
               
               {showEffects && (
-                <div className="absolute inset-0 pointer-events-none overflow-hidden">
+                <div className="absolute inset-0 overflow-hidden">
                   {/* Light Overlay */}
                   <div 
                     className={`absolute inset-0 opacity-50 ${currentMode === 'color-cycle' ? 'animate-color-cycle' : 
@@ -1288,7 +1288,7 @@ export default function ARSelfieMode({
                     {/* Star Shape */}
                     {currentShape === 'star' && (
                       <div 
-                        className="absolute pointer-events-none shape-draggable"
+                        className="absolute shape-draggable"
                         style={{ 
                           left: `${shapePosition.x}%`, 
                           top: `${shapePosition.y}%`, 
@@ -1310,7 +1310,7 @@ export default function ARSelfieMode({
                     {/* Moon Shape */}
                     {currentShape === 'moon' && (
                       <div 
-                        className="absolute pointer-events-none shape-draggable"
+                        className="absolute shape-draggable"
                         style={{ 
                           left: `${shapePosition.x}%`, 
                           top: `${shapePosition.y}%`, 
@@ -1333,7 +1333,7 @@ export default function ARSelfieMode({
                     {/* Orb Shape */}
                     {currentShape === 'orb' && (
                       <div 
-                        className="absolute pointer-events-none shape-draggable"
+                        className="absolute shape-draggable"
                         style={{ 
                           left: `${shapePosition.x}%`, 
                           top: `${shapePosition.y}%`, 
@@ -1355,7 +1355,7 @@ export default function ARSelfieMode({
                     {/* Lotus Shape */}
                     {currentShape === 'lotus' && (
                       <div 
-                        className="absolute pointer-events-none shape-draggable"
+                        className="absolute shape-draggable"
                         style={{ 
                           left: `${shapePosition.x}%`, 
                           top: `${shapePosition.y}%`, 
