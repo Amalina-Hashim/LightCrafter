@@ -421,10 +421,24 @@ export default function ARSelfieMode({
     const shapeElements = document.querySelectorAll('.shape-overlay');
     shapeElements.forEach(element => {
       if (element instanceof HTMLElement) {
+        // Force max visibility
         element.style.opacity = '1';
         element.style.visibility = 'visible';
         element.style.display = 'block';
-        console.log("🎥 [RECORD-DEBUG] Forcing shape element visibility:", element);
+        element.style.zIndex = '9999';
+        
+        // Add shadow/glow effect
+        const color = colorValues[currentColor];
+        element.style.filter = `drop-shadow(0 0 10px ${color.rgbBright})`;
+        element.style.WebkitFilter = `drop-shadow(0 0 10px ${color.rgbBright})`;
+        
+        // Find and force SVG color
+        const svg = element.querySelector('svg');
+        if (svg) {
+          svg.style.fill = color.rgb;
+        }
+        
+        console.log("🎥 [RECORD-DEBUG] Forcing shape element visibility with color:", element, color.rgb);
       }
     });
     
@@ -905,8 +919,13 @@ export default function ARSelfieMode({
   };
   
   // Apply the current color to the shape
+  // We're always using the bright color during recording regardless of showEffects state
   const getShapeColor = () => {
     const color = colorValues[currentColor];
+    // If recording, always use the bright color regardless of showEffects state
+    if (isRecording) {
+      return color.rgb;
+    }
     return showEffects ? color.rgb : color.color;
   };
   
@@ -926,10 +945,11 @@ export default function ARSelfieMode({
       transition: 'box-shadow 0.3s, filter 0.3s',
       cursor: 'grab',
       willChange: 'transform', // Optimize for animations
-      filter: showEffects ? `drop-shadow(0 0 10px ${projectionColor})` : 'none',
-      WebkitFilter: showEffects ? `drop-shadow(0 0 10px ${projectionColor})` : 'none',
-      opacity: showEffects ? 1 : 0.4,
-      zIndex: 50, // Make sure shape is always on top of video
+      // Always use special effects when recording
+      filter: (showEffects || isRecording) ? `drop-shadow(0 0 10px ${projectionColor})` : 'none',
+      WebkitFilter: (showEffects || isRecording) ? `drop-shadow(0 0 10px ${projectionColor})` : 'none',
+      opacity: (showEffects || isRecording) ? 1 : 0.4,
+      zIndex: 100, // Make sure shape is always on top of video, using higher z-index
     } as React.CSSProperties;
     
     const svgStyle = {
