@@ -87,6 +87,12 @@ export default function ARSelfieMode({
         URL.revokeObjectURL(recordedVideoURL);
         setRecordedVideoURL(null);
       }
+      
+      // Clean up any stored thumbnails
+      if (localStorage.getItem('ar_recording_thumbnail')) {
+        localStorage.removeItem('ar_recording_thumbnail');
+        console.log("🧹 Cleaned up thumbnail on component unmount");
+      }
     };
   }, [isOpen]);
   
@@ -1175,7 +1181,14 @@ export default function ARSelfieMode({
     <div className="fixed inset-0 z-50 bg-black flex flex-col">
       {/* Close button */}
       <button 
-        onClick={onClose}
+        onClick={() => {
+          // Clean up any stored thumbnails when closing
+          if (localStorage.getItem('ar_recording_thumbnail')) {
+            localStorage.removeItem('ar_recording_thumbnail');
+            console.log("🧹 Cleaned up thumbnail on close button click");
+          }
+          onClose();
+        }}
         className="absolute right-4 top-4 z-50 p-2 text-white bg-black bg-opacity-50 rounded-full"
       >
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
