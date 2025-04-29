@@ -904,9 +904,19 @@ export default function ARSelfieMode({
         const canvas = await html2canvas(containerRef.current, {
           useCORS: true,
           allowTaint: true,
-          backgroundColor: null,
+          backgroundColor: 'transparent', // Ensure transparent background
           logging: true,
-          scale: 2 // Higher resolution for better quality
+          scale: 2, // Higher resolution for better quality
+          onclone: (documentClone, element) => {
+            // Find the shape overlay in the cloned document and enhance it
+            const shapeElements = element.querySelectorAll('.shape-overlay');
+            shapeElements.forEach(shape => {
+              // Apply enhanced styles directly to make sure they're captured correctly
+              const color = colorValues[currentColor].rgbBright;
+              // Apply stronger glow effect for better visibility in saved images
+              (shape as HTMLElement).style.filter = `drop-shadow(0 0 15px ${color}) drop-shadow(0 0 25px ${color})`;
+            });
+          }
         });
         
         // Export as PNG
@@ -957,9 +967,19 @@ export default function ARSelfieMode({
         const canvas = await html2canvas(containerRef.current, {
           useCORS: true,
           allowTaint: true,
-          backgroundColor: null,
+          backgroundColor: 'transparent', // Ensure transparent background
           logging: true,
-          scale: 2
+          scale: 2, // Higher resolution for better quality
+          onclone: (documentClone, element) => {
+            // Find the shape overlay in the cloned document and enhance it
+            const shapeElements = element.querySelectorAll('.shape-overlay');
+            shapeElements.forEach(shape => {
+              // Apply enhanced styles directly to make sure they're captured correctly
+              const color = colorValues[currentColor].rgbBright;
+              // Apply stronger glow effect for better visibility in saved images
+              (shape as HTMLElement).style.filter = `drop-shadow(0 0 15px ${color}) drop-shadow(0 0 25px ${color})`;
+            });
+          }
         });
         
         // Save thumbnail to localStorage for overlay during playback
@@ -1088,13 +1108,16 @@ export default function ARSelfieMode({
   };
   
   // Apply the current color to the shape
-  // We're always using the bright color during recording regardless of showEffects state
+  // We're always using the brightest color during recording/playback regardless of showEffects state
   const getShapeColor = () => {
     const color = colorValues[currentColor];
-    // If recording, always use the bright color regardless of showEffects state
-    if (isRecording) {
-      return color.rgb;
+    
+    // During recording or playback, always use the brightest color for maximum visibility
+    if (isRecording || recordedVideoURL || capturedImage) {
+      return color.rgbBright; // Always use brightest color for recording/playback
     }
+    
+    // Otherwise use based on effects toggle
     return showEffects ? color.rgb : color.color;
   };
   
@@ -1114,18 +1137,24 @@ export default function ARSelfieMode({
       transition: 'box-shadow 0.3s, filter 0.3s',
       cursor: 'grab',
       willChange: 'transform', // Optimize for animations
-      // Always use special effects when recording
-      filter: (showEffects || isRecording) ? `drop-shadow(0 0 10px ${projectionColor})` : 'none',
-      WebkitFilter: (showEffects || isRecording) ? `drop-shadow(0 0 10px ${projectionColor})` : 'none',
-      opacity: (showEffects || isRecording) ? 1 : 0.4,
+      // Enhanced glow effects for recording and playback modes
+      filter: (isRecording || recordedVideoURL || capturedImage) 
+              ? `drop-shadow(0 0 15px ${projectionColor}) drop-shadow(0 0 20px ${projectionColor})` 
+              : (showEffects ? `drop-shadow(0 0 10px ${projectionColor})` : 'none'),
+      WebkitFilter: (isRecording || recordedVideoURL || capturedImage) 
+                   ? `drop-shadow(0 0 15px ${projectionColor}) drop-shadow(0 0 20px ${projectionColor})` 
+                   : (showEffects ? `drop-shadow(0 0 10px ${projectionColor})` : 'none'),
+      opacity: (showEffects || isRecording || recordedVideoURL || capturedImage) ? 1 : 0.4,
       zIndex: 100, // Make sure shape is always on top of video, using higher z-index
     } as React.CSSProperties;
     
+    // Enhanced SVG styling with stroke for better visibility
     const svgStyle = {
       width: '100%',
       height: '100%',
       fill: color,
-      stroke: 'none',
+      stroke: (isRecording || recordedVideoURL || capturedImage) ? projectionColor : 'none', // Add stroke in recording/playback
+      strokeWidth: (isRecording || recordedVideoURL || capturedImage) ? '2' : '0', // Add stroke width
       pointerEvents: 'none', // Allow drag events to pass through
     } as React.CSSProperties;
     
