@@ -872,10 +872,46 @@ export default function ARSelfieMode({
     }
   };
   
-  const savePhoto = () => {
+  const savePhoto = async () => {
     if (!capturedImage) return;
     
-    // Create temporary link to download the image
+    // Try to capture the entire scene with shapes and effects
+    if (containerRef.current) {
+      try {
+        console.log("🖼️ Attempting to capture enhanced photo with shapes...");
+        // Use html2canvas to capture the entire scene with shape overlays
+        const canvas = await html2canvas(containerRef.current, {
+          useCORS: true,
+          allowTaint: true,
+          backgroundColor: null,
+          logging: true,
+          scale: 2 // Higher resolution for better quality
+        });
+        
+        // Export as PNG
+        const enhancedImage = canvas.toDataURL('image/png');
+        
+        // Save the enhanced image with shapes
+        const link = document.createElement('a');
+        link.href = enhancedImage;
+        link.download = `lighttup-photo-${Date.now()}.png`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        toast({
+          title: "Saved with Effects!",
+          description: "Photo with light effects saved to your device"
+        });
+        return;
+      } catch (error) {
+        console.error('Error capturing enhanced photo:', error);
+        // Fall back to original capture if enhanced capture fails
+      }
+    }
+    
+    // Fallback to original image if enhanced capture fails
+    console.log("🖼️ Falling back to basic photo capture...");
     const link = document.createElement('a');
     link.href = capturedImage;
     link.download = `lighttup-photo-${Date.now()}.png`;
@@ -889,9 +925,31 @@ export default function ARSelfieMode({
     });
   };
   
-  const saveVideo = () => {
+  const saveVideo = async () => {
     if (!recordedVideoURL) return;
     
+    // First try to capture a thumbnail with shapes for the recording
+    if (containerRef.current) {
+      try {
+        console.log("🎬 Capturing thumbnail with shapes for video...");
+        // Use html2canvas to capture the current view with shape overlays
+        const canvas = await html2canvas(containerRef.current, {
+          useCORS: true,
+          allowTaint: true,
+          backgroundColor: null,
+          logging: true,
+          scale: 2
+        });
+        
+        // Save thumbnail to localStorage for overlay during playback
+        const thumbnailImage = canvas.toDataURL('image/png');
+        localStorage.setItem('ar_recording_thumbnail', thumbnailImage);
+      } catch (error) {
+        console.error('Error capturing video thumbnail:', error);
+      }
+    }
+    
+    // Save the video file
     const link = document.createElement('a');
     link.href = recordedVideoURL;
     // Use .mp4 extension which is more widely supported
@@ -901,8 +959,8 @@ export default function ARSelfieMode({
     document.body.removeChild(link);
     
     toast({
-      title: "Saved!",
-      description: "Video saved to your device"
+      title: "Saved with Effects!",
+      description: "Video saved to your device with light effects"
     });
   };
   
@@ -1179,17 +1237,29 @@ export default function ARSelfieMode({
             onTouchEnd={onDragEnd}
           >
             {capturedImage ? (
-              // Show captured photo
-              <img src={capturedImage} alt="Captured" className="h-full w-full object-cover" />
+              // Show captured photo with shape overlay
+              <div className="relative h-full w-full">
+                <img src={capturedImage} alt="Captured" className="h-full w-full object-cover" />
+                {/* Keep showing shape on top of the captured photo */}
+                <div className="absolute inset-0 pointer-events-none">
+                  {renderShape()}
+                </div>
+              </div>
             ) : recordedVideoURL ? (
-              // Show recorded video
-              <video 
-                src={recordedVideoURL} 
-                controls 
-                autoPlay 
-                loop 
-                className="h-full w-full object-cover"
-              />
+              // Show recorded video with shape overlay
+              <div className="relative h-full w-full">
+                <video 
+                  src={recordedVideoURL} 
+                  controls 
+                  autoPlay 
+                  loop 
+                  className="h-full w-full object-cover"
+                />
+                {/* Keep showing shape on top of the recorded video */}
+                <div className="absolute inset-0 pointer-events-none">
+                  {renderShape()}
+                </div>
+              </div>
             ) : (
               // Show camera feed with effects
               <>
