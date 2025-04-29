@@ -793,6 +793,17 @@ export default function ARSelfieMode({
             const videoUrl = URL.createObjectURL(videoBlob);
             setRecordedVideoURL(videoUrl);
             
+            // Check if we have a thumbnail with shapes for playback
+            if (!localStorage.getItem('ar_recording_thumbnail')) {
+              console.log("🎥 No thumbnail found for recording playback, capturing one now");
+              captureARView().then(thumbnail => {
+                if (thumbnail) {
+                  console.log("🎥 Successfully captured thumbnail for video playback");
+                  localStorage.setItem('ar_recording_thumbnail', thumbnail);
+                }
+              });
+            }
+            
             toast({
               title: "Recording complete",
               description: "Your video is ready to save"
@@ -869,6 +880,10 @@ export default function ARSelfieMode({
     if (recordedVideoURL) {
       URL.revokeObjectURL(recordedVideoURL);
       setRecordedVideoURL(null);
+      
+      // Clear the thumbnail from localStorage when discarding video
+      localStorage.removeItem('ar_recording_thumbnail');
+      console.log("🎥 Cleared video thumbnail from localStorage");
     }
   };
   
@@ -979,6 +994,9 @@ export default function ARSelfieMode({
     if (recordedVideoURL) {
       URL.revokeObjectURL(recordedVideoURL);
       setRecordedVideoURL(null);
+      
+      // Also clear the thumbnail
+      localStorage.removeItem('ar_recording_thumbnail');
     }
     
     const newMode = cameraMode === 'photo' ? 'video' : 'photo';
