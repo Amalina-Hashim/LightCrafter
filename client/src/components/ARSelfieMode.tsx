@@ -765,6 +765,8 @@ export default function ARSelfieMode({
   };
   
   const toggleCameraMode = () => {
+    console.log("🔄 [MODE] Toggling camera mode from", cameraMode);
+    
     // Discard any existing media before switching modes
     if (capturedImage) {
       setCapturedImage(null);
@@ -777,6 +779,12 @@ export default function ARSelfieMode({
     
     const newMode = cameraMode === 'photo' ? 'video' : 'photo';
     setCameraMode(newMode);
+    
+    // Make sure effects stay visible when switching modes
+    if (!showEffects) {
+      console.log("🔄 [MODE] Enabling effects when switching to", newMode);
+      setShowEffects(true);
+    }
     
     // Show message when switching to video mode (for all platforms)
     if (newMode === 'video') {
@@ -895,7 +903,11 @@ export default function ARSelfieMode({
       
       {/* Camera/Captured Image/Video display */}
       {!cameraPermissionDenied && (
-        <div className="flex-1 relative overflow-hidden" ref={containerRef}>
+        <div 
+          className="flex-1 relative overflow-hidden" 
+          ref={containerRef}
+          style={{ touchAction: 'none' }} // Disable browser's default touch actions
+        >
           {/* Captured photo */}
           {capturedImage && (
             <img 
