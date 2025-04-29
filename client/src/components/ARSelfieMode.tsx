@@ -405,63 +405,75 @@ export default function ARSelfieMode({
     }
   }, [toast]);
   
+  // Function to stop recording
+  const stopRecording = useCallback(() => {
+    console.log("🎥 [RECORD-DEBUG] Stopping recording...");
+    
+    // Stop recording
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      console.log("🎥 [RECORD-DEBUG] MediaRecorder exists and active, stopping it now");
+      console.log("🎥 [RECORD-DEBUG] MediaRecorder state:", mediaRecorderRef.current.state);
+      console.log("🎥 [RECORD-DEBUG] MediaRecorder mimeType:", mediaRecorderRef.current.mimeType || "default");
+      
+      try {
+        mediaRecorderRef.current.stop();
+        console.log("🎥 [RECORD-DEBUG] MediaRecorder successfully stopped");
+      } catch (error) {
+        console.error("🎥 [RECORD-DEBUG] Error stopping MediaRecorder:", error);
+      }
+    } else {
+      console.log("🎥 [RECORD-DEBUG] MediaRecorder not available or already inactive", {
+        exists: !!mediaRecorderRef.current,
+        state: mediaRecorderRef.current?.state
+      });
+    }
+    
+    if (recordingTimerRef.current) {
+      console.log("🎥 [RECORD-DEBUG] Clearing recording timer");
+      window.clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    } else {
+      console.log("🎥 [RECORD-DEBUG] No recording timer to clear");
+    }
+  }, []);
+  
   const toggleRecording = useCallback(() => {
     console.log("🎥 [RECORD-DEBUG] Toggle recording called. Current state:", isRecording ? "RECORDING" : "NOT RECORDING");
     console.log("🎥 [RECORD-DEBUG] Device info:", { isIOS, userAgent: navigator.userAgent });
     console.log("🎥 [RECORD-DEBUG] Stream status:", stream ? "Available" : "Not available", stream?.active ? "Active" : "Inactive");
     console.log("🎥 [RECORD-DEBUG] Effects visible:", showEffects ? "YES" : "NO");
     
-    // ALWAYS ensure effects are visible before recording starts - critical fix
-    if (!showEffects) {
-      console.log("🎥 [RECORD-DEBUG] Automatically enabling effects for recording");
-      setShowEffects(true);
+    // CRITICAL FIX: Force effects to be visible before recording
+    // This must happen first, before any other recording logic
+    console.log("🎥 [RECORD-DEBUG] CRITICAL FIX: Force-enabling effects for recording");
+    setShowEffects(true);
+    
+    // For iOS/Safari, add a small delay to ensure the UI updates before proceeding
+    if (isIOS && !isRecording) {
+      console.log("🎥 [RECORD-DEBUG] Adding iOS-specific recording delay for UI update");
+      toast({
+        title: "Preparing camera...",
+        description: "Setting up video recording",
+        duration: 1500
+      });
       
-      // For iOS, we need a small delay to make sure the effects are rendered
-      if (isIOS) {
-        console.log("🎥 [RECORD-DEBUG] Adding iOS-specific delay for effects to render");
-        setTimeout(() => {
-          console.log("🎥 [RECORD-DEBUG] Continuing after iOS effects delay");
-        }, 100);
-      }
+      setTimeout(() => {
+        if (isRecording) {
+          stopRecording();
+        } else {
+          startRecording();
+        }
+      }, 500);
+      return;
     }
     
+    // For non-iOS devices or when stopping a recording, proceed immediately
     if (isRecording) {
-      console.log("🎥 [RECORD-DEBUG] Stopping recording...");
-      // Stop recording
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-        console.log("🎥 [RECORD-DEBUG] MediaRecorder exists and active, stopping it now");
-        console.log("🎥 [RECORD-DEBUG] MediaRecorder state:", mediaRecorderRef.current.state);
-        console.log("🎥 [RECORD-DEBUG] MediaRecorder mimeType:", mediaRecorderRef.current.mimeType || "default");
-        
-        try {
-          mediaRecorderRef.current.stop();
-          console.log("🎥 [RECORD-DEBUG] MediaRecorder successfully stopped");
-        } catch (error) {
-          console.error("🎥 [RECORD-DEBUG] Error stopping MediaRecorder:", error);
-        }
-      } else {
-        console.log("🎥 [RECORD-DEBUG] MediaRecorder not available or already inactive", {
-          exists: !!mediaRecorderRef.current,
-          state: mediaRecorderRef.current?.state
-        });
-      }
-      
-      if (recordingTimerRef.current) {
-        console.log("🎥 [RECORD-DEBUG] Clearing recording timer");
-        window.clearInterval(recordingTimerRef.current);
-        recordingTimerRef.current = null;
-      } else {
-        console.log("🎥 [RECORD-DEBUG] No recording timer to clear");
-      }
+      stopRecording();
     } else {
-      console.log("🎥 [RECORD-DEBUG] Starting recording...");
-      console.log("🎥 [RECORD-DEBUG] MediaRecorder availability:", typeof MediaRecorder !== 'undefined' ? "Available" : "Not available");
-      console.log("🎥 [RECORD-DEBUG] Camera mode:", cameraMode);
-      
-      // Start recording
       startRecording();
     }
-  }, [isRecording, stream, isIOS, cameraMode, showEffects]);
+  }, [isRecording, stream, isIOS, cameraMode, showEffects, stopRecording, startRecording, toast]);
   
   const startRecording = useCallback(() => {
     console.log("🎥 [RECORD-DEBUG] startRecording called");
