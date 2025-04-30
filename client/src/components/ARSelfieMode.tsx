@@ -604,7 +604,11 @@ export default function ARSelfieMode({
     
     // CRITICAL: Update the recording ref first to stop animation loop
     console.log("🎥 [RECORD-DEBUG] Setting isRecordingRef to FALSE - CRITICAL for animation loop");
-    isRecordingRef.current = false;
+    if (typeof isRecordingRef !== 'undefined' && isRecordingRef !== null) {
+      isRecordingRef.current = false;
+    } else {
+      console.error("🎥 [RECORD-DEBUG] isRecordingRef is not defined!");
+    }
     
     // Then update React state
     setIsRecording(false);
@@ -1322,12 +1326,17 @@ export default function ARSelfieMode({
         canvasContextRef.current = ctx;
       }
       
-      // CRITICAL FLAG: Set isRecording to true BEFORE creating the animation loop
-      console.log("🎥 [RECORD-DEBUG] Setting isRecording to TRUE before creating animation - CRITICAL");
-      setIsRecording(true);
+      // CRITICAL FLAG: Set recording flags to true BEFORE creating the animation loop
+      console.log("🎥 [RECORD-DEBUG] Setting recording flags to TRUE before creating animation - CRITICAL");
+      // First update the ref for immediate visibility to the animation loop
+      if (typeof isRecordingRef !== 'undefined' && isRecordingRef !== null) {
+        isRecordingRef.current = true;
+      } else {
+        console.error("🎥 [RECORD-DEBUG] isRecordingRef is not defined during initialization!");
+      }
       
-      // Using a ref variable to avoid React state closure issues
-      isRecordingRef.current = true;
+      // Then update React state
+      setIsRecording(true);
       
       // Set up animation loop for canvas drawing (CRITICAL)
       if (canvasRef.current && videoRef.current && canvasContextRef.current) {
@@ -1335,10 +1344,15 @@ export default function ARSelfieMode({
         
         // This animation function will continuously draw video frames + shape to canvas
         const drawVideoWithShapes = () => {
-          // Use isRecordingRef.current instead of isRecording state for reliability
-          if (!canvasRef.current || !videoRef.current || !canvasContextRef.current || !isRecordingRef.current) {
-            console.log("🎥 [RECORD-DEBUG] Animation loop stopping - recording ended or refs missing");
+          // Check if recording is still active - if not, don't continue animation
+          if (!canvasRef.current || !videoRef.current || !canvasContextRef.current) {
+            console.log("🎥 [RECORD-DEBUG] Animation loop stopping - refs missing");
             return;
+          }
+          
+          // Check recording status but don't stop animation if not recording - just log it
+          if (!isRecordingRef.current) {
+            console.log("🎥 [RECORD-DEBUG] Animation continuing, but recording flag is FALSE");
           }
           
           const canvas = canvasRef.current;
@@ -1556,6 +1570,10 @@ export default function ARSelfieMode({
           variant: "destructive"
         });
         
+        // Update both recording flags on error
+        if (typeof isRecordingRef !== 'undefined' && isRecordingRef !== null) {
+          isRecordingRef.current = false;
+        }
         setIsRecording(false);
       };
       
@@ -1573,6 +1591,10 @@ export default function ARSelfieMode({
             description: "No video data was captured. Please try again.",
             variant: "destructive"
           });
+          // Update both recording flags
+          if (typeof isRecordingRef !== 'undefined' && isRecordingRef !== null) {
+            isRecordingRef.current = false; 
+          }
           setIsRecording(false);
           return;
         }
