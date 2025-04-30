@@ -1580,6 +1580,12 @@ export default function ARSelfieMode({
       mediaRecorder.onstop = () => {
         console.log(`🎥 MediaRecorder stopped. Chunks collected: ${recordedChunksRef.current.length}`);
         
+        // Update recording ref FIRST to ensure animation stops
+        if (typeof isRecordingRef !== 'undefined' && isRecordingRef !== null) {
+          isRecordingRef.current = false;
+          console.log("🎥 [RECORD-DEBUG] Reset isRecordingRef to FALSE in onstop handler");
+        }
+        
         if (recordingTimerRef.current) {
           window.clearInterval(recordingTimerRef.current);
           recordingTimerRef.current = null;
@@ -1591,10 +1597,6 @@ export default function ARSelfieMode({
             description: "No video data was captured. Please try again.",
             variant: "destructive"
           });
-          // Update both recording flags
-          if (typeof isRecordingRef !== 'undefined' && isRecordingRef !== null) {
-            isRecordingRef.current = false; 
-          }
           setIsRecording(false);
           return;
         }
@@ -1648,6 +1650,7 @@ export default function ARSelfieMode({
           });
         }
         
+        // Final state update at the end of recording process
         setIsRecording(false);
       };
       
