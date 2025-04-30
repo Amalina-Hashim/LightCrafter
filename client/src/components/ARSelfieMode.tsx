@@ -572,6 +572,10 @@ export default function ARSelfieMode({
       stopRecording();
       return;
     }
+    
+    // Debug current shape state BEFORE we start recording
+    console.log("🎥 [RECORD-DEBUG] Shape elements before recording:", document.querySelectorAll('.shape-overlay').length);
+    console.log("🎥 [RECORD-DEBUG] currentShape before recording:", currentShape);
 
     // Handle starting recording - for iOS add delay
     if (isIOS) {
@@ -594,6 +598,13 @@ export default function ARSelfieMode({
   // Function to stop recording
   function stopRecording() {
     console.log("🎥 [RECORD-DEBUG] Stopping recording...");
+    
+    // Handle the emergency shape if it exists
+    const emergencyShape = document.getElementById('emergency-shape');
+    if (emergencyShape) {
+      console.log("🎥 [RECORD-DEBUG] Removing emergency shape");
+      emergencyShape.remove();
+    }
     
     // Stop recording
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
@@ -795,6 +806,13 @@ export default function ARSelfieMode({
       
       // Draw video and shapes to canvas on animation frame
       const drawFrameToCanvas = () => {
+        console.log("🎬 [CANVAS-RECORD] drawFrameToCanvas function called", {
+          isRecording,
+          showEffects,
+          currentShape,
+          currentColor
+        });
+        
         if (!videoRef.current || !canvasRef.current || !canvasContextRef.current) {
           console.error("🎬 [CANVAS-RECORD] Missing refs for drawing frame:", {
             videoRef: !!videoRef.current,
@@ -1049,6 +1067,67 @@ export default function ARSelfieMode({
     console.log("🎥 [RECORD-DEBUG] startRecording called");
     console.log("🎥 [RECORD-DEBUG] Checking if MediaRecorder exists in browser:", 
                 typeof MediaRecorder !== 'undefined' ? "Yes" : "No");
+    
+    // CRITICAL FIX: Directly create a shape manually rather than relying on React state
+    // This ensures the shape is visible during recording even if React components don't update
+    console.log("🎥 [RECORD-DEBUG] EMERGENCY SHAPE CREATION");
+    
+    // Create a custom SVG shape element if it doesn't already exist
+    const emergencyShape = document.getElementById('emergency-shape');
+    if (!emergencyShape && containerRef.current) {
+      console.log("🎥 [RECORD-DEBUG] Creating emergency shape SVG");
+      
+      // Create SVG element
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.id = "emergency-shape";
+      svg.setAttribute("viewBox", "0 0 100 100");
+      svg.style.position = "absolute";
+      svg.style.left = `${shapePosition.x}%`;
+      svg.style.top = `${shapePosition.y}%`;
+      svg.style.width = `${calculateShapeSize()}px`;
+      svg.style.height = `${calculateShapeSize()}px`;
+      svg.style.transform = "translate(-50%, -50%)";
+      svg.style.zIndex = "9999";
+      svg.style.filter = `drop-shadow(0 0 20px ${colorValues[currentColor].rgbBright})`;
+      
+      // Create appropriate path based on current shape
+      let path;
+      switch (currentShape) {
+        case 'star':
+          path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          path.setAttribute("d", "M50,0 L63,38 L100,38 L69,59 L82,100 L50,75 L18,100 L31,59 L0,38 L37,38 Z");
+          break;
+        case 'moon':
+          path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          path.setAttribute("d", "M50,0 C22.4,0 0,22.4 0,50 C0,77.6 22.4,100 50,100 C77.6,100 100,77.6 100,50 C100,22.4 77.6,0 50,0 Z M50,80 C33.4,80 20,66.6 20,50 C20,33.4 33.4,20 50,20 C33.4,20 20,33.4 20,50 C20,66.6 33.4,80 50,80 Z");
+          break;
+        case 'orb':
+          path = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          path.setAttribute("cx", "50");
+          path.setAttribute("cy", "50");
+          path.setAttribute("r", "50");
+          break;
+        case 'lotus':
+          path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          path.setAttribute("d", "M50,0 C50,30 80,50 100,50 C80,50 50,70 50,100 C50,70 20,50 0,50 C20,50 50,30 50,0 Z");
+          break;
+      }
+      
+      // Set path styling
+      path.setAttribute("fill", colorValues[currentColor].rgbBright);
+      path.setAttribute("stroke", "white");
+      path.setAttribute("stroke-width", "2");
+      
+      // Add path to SVG
+      svg.appendChild(path);
+      
+      // Add SVG to container
+      containerRef.current.appendChild(svg);
+      
+      console.log("🎥 [RECORD-DEBUG] Emergency shape created and added to DOM");
+    } else {
+      console.log("🎥 [RECORD-DEBUG] Emergency shape already exists or container ref missing");
+    }
     
     // Very important - ensure shapes are visible right from the start of recording
     setShowEffects(true);
