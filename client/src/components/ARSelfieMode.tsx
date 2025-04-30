@@ -506,15 +506,18 @@ export default function ARSelfieMode({
         overlayElement.style.left = '0';
         overlayElement.style.width = '100%';
         overlayElement.style.height = '100%';
-        overlayElement.style.pointerEvents = 'none'; // Don't block interactions
+        overlayElement.style.pointerEvents = 'none'; // CRITICAL: This ensures touch events pass through to shapes
         containerRef.current.appendChild(overlayElement);
       }
+      
+      // ALWAYS ensure pointer-events is none to allow dragging shapes
+      overlayElement.style.pointerEvents = 'none';
       
       // Apply color with blend mode
       overlayElement.style.backgroundColor = color.rgbBright;
       overlayElement.style.opacity = '0.2'; // Subtle but visible
       overlayElement.style.mixBlendMode = 'overlay';
-      overlayElement.style.zIndex = '5';
+      overlayElement.style.zIndex = '2'; // Lower z-index to keep shapes on top
       
       console.log("🎥 [RECORD-DEBUG] Applied color overlay to container:", color.rgbBright);
     }
@@ -742,6 +745,30 @@ export default function ARSelfieMode({
   // Setup canvas for recording with overlaid shapes
   const setupCanvasRecording = () => {
     console.log("🎬 [CANVAS-RECORD] Setting up canvas-based recording with shape overlay");
+    console.log("🎬 [CANVAS-RECORD] Current color:", currentColor);
+    console.log("🎬 [CANVAS-RECORD] Current shape:", currentShape);
+    console.log("🎬 [CANVAS-RECORD] Current shape position:", shapePosition);
+    console.log("🎬 [CANVAS-RECORD] showEffects state:", showEffects);
+    
+    // Check if shape elements exist in DOM
+    const shapeElements = document.querySelectorAll('.shape-overlay');
+    console.log("🎬 [CANVAS-RECORD] Number of shape elements found:", shapeElements.length);
+    
+    // Debug shape visibility
+    shapeElements.forEach((element, index) => {
+      if (element instanceof HTMLElement) {
+        console.log(`🎬 [CANVAS-RECORD] Shape #${index} visibility:`, {
+          display: element.style.display || 'not set',
+          opacity: element.style.opacity || 'not set',
+          visibility: element.style.visibility || 'not set',
+          zIndex: element.style.zIndex || 'not set'
+        });
+        
+        // Check if SVG exists
+        const svg = element.querySelector('svg');
+        console.log(`🎬 [CANVAS-RECORD] Shape #${index} has SVG:`, !!svg);
+      }
+    });
     
     if (!videoRef.current || !containerRef.current) {
       console.error("🎬 [CANVAS-RECORD] Video or container element not available");
@@ -768,7 +795,24 @@ export default function ARSelfieMode({
       
       // Draw video and shapes to canvas on animation frame
       const drawFrameToCanvas = () => {
-        if (!videoRef.current || !canvasRef.current || !canvasContextRef.current) return;
+        if (!videoRef.current || !canvasRef.current || !canvasContextRef.current) {
+          console.error("🎬 [CANVAS-RECORD] Missing refs for drawing frame:", {
+            videoRef: !!videoRef.current,
+            canvasRef: !!canvasRef.current,
+            contextRef: !!canvasContextRef.current
+          });
+          return;
+        }
+        
+        // Debug current recording state
+        if (isRecording) {
+          console.log("🎬 [CANVAS-RECORD-FRAME] Drawing frame while recording:", {
+            shape: currentShape,
+            color: currentColor,
+            position: shapePosition,
+            showEffects: showEffects
+          });
+        }
         
         const canvas = canvasRef.current;
         const ctx = canvasContextRef.current;
@@ -956,8 +1000,13 @@ export default function ARSelfieMode({
           ctx.globalCompositeOperation = 'source-over';
         }
         
-        // Continue animation loop if recording
-        if (isRecording && canvasStreamRef.current) {
+        // CRITICAL: Always continue animation loop while recording to ensure shapes remain visible
+        if (isRecording) {
+          // Log to debug animation loop
+          console.log("🎬 [CANVAS-RECORD-FRAME] Animation loop continuing, isRecording:", isRecording);
+          requestAnimationFrame(drawFrameToCanvas);
+        } else if (showEffects) {
+          // Also continue when showing effects but not recording
           requestAnimationFrame(drawFrameToCanvas);
         }
       };
@@ -1313,8 +1362,12 @@ export default function ARSelfieMode({
         console.log("🎥 MediaRecorder started with 250ms timeslice");
       }
       
-      mediaRecorderRef.current = mediaRecorder;
+      // Set recording state before mediaRecorder reference to ensure animation loop works
       setIsRecording(true);
+      console.log("🎥 [RECORD-DEBUG] Set isRecording state to TRUE");
+      
+      // Store the mediaRecorder AFTER setting isRecording
+      mediaRecorderRef.current = mediaRecorder;
       
       toast({
         title: "Recording started",
