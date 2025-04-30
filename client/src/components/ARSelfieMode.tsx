@@ -676,6 +676,15 @@ export default function ARSelfieMode({
         // Draw video frame
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         
+        // Apply a subtle color overlay to the entire frame depending on current color
+        const overlayColor = colorValues[currentColor].rgbBright;
+        ctx.fillStyle = overlayColor.replace('rgb', 'rgba').replace(')', ', 0.15)'); // Translucent overlay
+        ctx.globalCompositeOperation = 'overlay';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        // Reset composite operation
+        ctx.globalCompositeOperation = 'source-over';
+        
         // Draw shape overlay
         // Calculate positions and sizes relative to canvas
         const shapeSize = calculateShapeSize() * (canvas.width / containerRef.current!.offsetWidth);
@@ -688,11 +697,11 @@ export default function ARSelfieMode({
         // Use the brightest color possible for recording
         ctx.fillStyle = projectionColor;
         ctx.strokeStyle = 'white'; // White stroke makes colors pop more
-        ctx.lineWidth = 3; // Thicker line for better visibility
+        ctx.lineWidth = 4; // Even thicker line for better visibility
         
         // Apply stronger shadow/glow effect
         ctx.shadowColor = projectionColor;
-        ctx.shadowBlur = 20; // Increased blur for stronger glow
+        ctx.shadowBlur = 25; // Increased blur for stronger glow
         ctx.shadowOffsetX = 0;
         ctx.shadowOffsetY = 0;
         
@@ -788,6 +797,34 @@ export default function ARSelfieMode({
         // Reset composite operation to default before restoring context
         ctx.globalCompositeOperation = 'source-over';
         ctx.restore();
+        
+        // Add lens flare effect for extra visibility
+        if (isRecording || showEffects) {
+          // Create a lens flare effect using the color theme
+          const flareRadius = Math.min(canvas.width, canvas.height) * 0.5;
+          const flareX = xPosition;
+          const flareY = yPosition;
+          
+          // Create radial gradient for lens flare
+          const flareGradient = ctx.createRadialGradient(
+            flareX, flareY, 0,
+            flareX, flareY, flareRadius
+          );
+          
+          // Add color stops with high transparency
+          flareGradient.addColorStop(0, `${projectionColor.replace('rgb', 'rgba').replace(')', ', 0.5)')}`);
+          flareGradient.addColorStop(0.1, `${projectionColor.replace('rgb', 'rgba').replace(')', ', 0.3)')}`);
+          flareGradient.addColorStop(0.2, `${projectionColor.replace('rgb', 'rgba').replace(')', ', 0.1)')}`);
+          flareGradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          
+          // Draw lens flare with composite operation
+          ctx.globalCompositeOperation = 'screen';
+          ctx.fillStyle = flareGradient;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          
+          // Reset for next frame
+          ctx.globalCompositeOperation = 'source-over';
+        }
         
         // Continue animation loop if recording
         if (isRecording && canvasStreamRef.current) {
