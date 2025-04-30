@@ -1763,11 +1763,17 @@ export default function ARSelfieMode({
     }
   }
   
-  const retakePhoto = () => {
+  const retakePhoto = async () => {
     setCapturedImage(null);
+    
+    // Re-initialize camera after photo reset to fix black screen
+    console.log("📷 Reinitializing camera after discarding photo");
+    setTimeout(() => {
+      initCamera();
+    }, 300); // Small delay to ensure state update completes
   };
   
-  const discardVideo = () => {
+  const discardVideo = async () => {
     if (recordedVideoURL) {
       URL.revokeObjectURL(recordedVideoURL);
       setRecordedVideoURL(null);
@@ -1775,6 +1781,12 @@ export default function ARSelfieMode({
       // Clear the thumbnail from localStorage when discarding video
       localStorage.removeItem('ar_recording_thumbnail');
       console.log("🎥 Cleared video thumbnail from localStorage");
+      
+      // Re-initialize camera after video reset to fix black screen
+      console.log("📷 Reinitializing camera after discarding video");
+      setTimeout(() => {
+        initCamera();
+      }, 300); // Small delay to ensure state update completes
     }
   };
   
