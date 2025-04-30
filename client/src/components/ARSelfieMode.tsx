@@ -68,6 +68,9 @@ export default function ARSelfieMode({
   const canvasStreamRef = useRef<MediaStream | null>(null);
   const canvasContextRef = useRef<CanvasRenderingContext2D | null>(null);
   
+  // Direct reference for recording state to avoid React state closure issues
+  const isRecordingRef = useRef<boolean>(false);
+  
   // Shape positioning state
   const [shapePosition, setShapePosition] = useState({ x: 50, y: 50 });
   const [isDraggingShape, setIsDraggingShape] = useState(false);
@@ -598,6 +601,13 @@ export default function ARSelfieMode({
   // Function to stop recording
   function stopRecording() {
     console.log("🎥 [RECORD-DEBUG] Stopping recording...");
+    
+    // CRITICAL: Update the recording ref first to stop animation loop
+    console.log("🎥 [RECORD-DEBUG] Setting isRecordingRef to FALSE - CRITICAL for animation loop");
+    isRecordingRef.current = false;
+    
+    // Then update React state
+    setIsRecording(false);
     
     // Handle the emergency shape if it exists
     const emergencyShape = document.getElementById('emergency-shape');
@@ -1293,13 +1303,208 @@ export default function ARSelfieMode({
       
       console.log("🎥 MediaRecorder options:", options);
       
-      // Set up canvas-based recording to include shapes
-      console.log("🎥 [RECORD-DEBUG] Setting up canvas-based recording to include shapes");
-      const canvasStream = setupCanvasRecording();
+      // MAJOR OVERHAUL: Always use canvas-based recording for shape visibility
+      console.log("🎥 [RECORD-DEBUG] FORCING canvas-based recording to ensure shapes are visible");
       
-      // If canvas stream setup failed, fall back to normal recording
-      const recordingStream = canvasStream || stream;
-      console.log("🎥 [RECORD-DEBUG] Using stream type:", canvasStream ? "canvas with shapes" : "regular camera");
+      // Set up canvas for recording if not already set up
+      if (!canvasRef.current) {
+        console.log("🎥 [RECORD-DEBUG] Creating new canvas for recording");
+        const canvas = document.createElement('canvas');
+        canvas.width = videoRef.current?.videoWidth || 1280;
+        canvas.height = videoRef.current?.videoHeight || 720;
+        canvasRef.current = canvas;
+        
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          console.error("🎥 [RECORD-DEBUG] Failed to get canvas context");
+          throw new Error("Could not get canvas context for recording");
+        }
+        canvasContextRef.current = ctx;
+      }
+      
+      // CRITICAL FLAG: Set isRecording to true BEFORE creating the animation loop
+      console.log("🎥 [RECORD-DEBUG] Setting isRecording to TRUE before creating animation - CRITICAL");
+      setIsRecording(true);
+      
+      // Using a ref variable to avoid React state closure issues
+      isRecordingRef.current = true;
+      
+      // Set up animation loop for canvas drawing (CRITICAL)
+      if (canvasRef.current && videoRef.current && canvasContextRef.current) {
+        console.log("🎥 [RECORD-DEBUG] Setting up animation loop for recording");
+        
+        // This animation function will continuously draw video frames + shape to canvas
+        const drawVideoWithShapes = () => {
+          // Use isRecordingRef.current instead of isRecording state for reliability
+          if (!canvasRef.current || !videoRef.current || !canvasContextRef.current || !isRecordingRef.current) {
+            console.log("🎥 [RECORD-DEBUG] Animation loop stopping - recording ended or refs missing");
+            return;
+          }
+          
+          const canvas = canvasRef.current;
+          const ctx = canvasContextRef.current;
+          const video = videoRef.current;
+          
+          // Clear canvas and draw video frame
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          
+          // Draw video frame first
+          if (video.readyState >= 2) {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          }
+          
+          // IMPORTANT: Draw color effects
+          const color = colorValues[currentColor].rgbBright;
+          
+          // Add color tint overlay
+          ctx.fillStyle = color.replace('rgb', 'rgba').replace(')', ', 0.2)');
+          ctx.globalCompositeOperation = 'overlay';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          
+          // Add brighter center spotlight
+          const spotlightGradient = ctx.createRadialGradient(
+            canvas.width/2, canvas.height/2, 0,
+            canvas.width/2, canvas.height/2, canvas.width * 0.7
+          );
+          spotlightGradient.addColorStop(0, color.replace('rgb', 'rgba').replace(')', ', 0.3)'));
+          spotlightGradient.addColorStop(0.5, color.replace('rgb', 'rgba').replace(')', ', 0.1)'));
+          spotlightGradient.addColorStop(1, 'rgba(0,0,0,0)');
+          
+          ctx.globalCompositeOperation = 'screen';
+          ctx.fillStyle = spotlightGradient;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          
+          // Reset composite operation for shape drawing
+          ctx.globalCompositeOperation = 'source-over';
+          
+          // CRITICAL PART: Draw shape with maximum visibility
+          // Calculate shape position and size
+          const xPosition = canvas.width * (shapePosition.x / 100);
+          const yPosition = canvas.height * (shapePosition.y / 100);
+          const shapeSize = calculateShapeSize() * (canvas.width / (containerRef.current?.offsetWidth || 300));
+          
+          // Set up shadow for glow effect
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 30;
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = 0;
+          
+          // Draw shape based on current selection
+          ctx.save();
+          ctx.translate(xPosition, yPosition);
+          
+          // Enhanced glow with composite operations
+          ctx.globalCompositeOperation = 'lighter';
+          
+          // Draw shape with fill and stroke
+          ctx.fillStyle = color;
+          ctx.strokeStyle = 'white';
+          ctx.lineWidth = 3;
+          
+          switch(currentShape) {
+            case 'star': {
+              // Draw a star shape
+              const outerRadius = shapeSize / 2;
+              const innerRadius = outerRadius * 0.4;
+              const spikes = 5;
+              
+              ctx.beginPath();
+              for (let i = 0; i < spikes * 2; i++) {
+                const radius = i % 2 === 0 ? outerRadius : innerRadius;
+                const angle = (Math.PI / spikes) * i;
+                const x = Math.cos(angle) * radius;
+                const y = Math.sin(angle) * radius;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              break;
+            }
+            case 'moon': {
+              // Draw a crescent moon
+              const radius = shapeSize / 2;
+              
+              // Draw the moon using arc paths
+              ctx.beginPath();
+              ctx.arc(0, 0, radius, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              
+              // Cut out the crescent
+              ctx.globalCompositeOperation = 'destination-out';
+              ctx.beginPath();
+              ctx.arc(radius * 0.35, 0, radius * 0.8, 0, Math.PI * 2);
+              ctx.fill();
+              
+              // Reset composite operation
+              ctx.globalCompositeOperation = 'lighter';
+              break;
+            }
+            case 'orb': {
+              // Draw a circle
+              ctx.beginPath();
+              ctx.arc(0, 0, shapeSize / 2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              break;
+            }
+            case 'lotus': {
+              // Draw lotus shape with curves
+              const petalSize = shapeSize / 2;
+              ctx.beginPath();
+              
+              // Draw 8 petals
+              for (let i = 0; i < 8; i++) {
+                const angle = (Math.PI / 4) * i;
+                const controlX = Math.cos(angle) * petalSize * 1.5;
+                const controlY = Math.sin(angle) * petalSize * 1.5;
+                
+                ctx.moveTo(0, 0);
+                ctx.quadraticCurveTo(controlX, controlY, Math.cos(angle) * petalSize, Math.sin(angle) * petalSize);
+              }
+              
+              ctx.fill();
+              ctx.stroke();
+              break;
+            }
+          }
+          
+          ctx.restore();
+          
+          // Clear shadow
+          ctx.shadowBlur = 0;
+          
+          // Continue animation loop as long as recording is active
+          // Using ref instead of state to avoid closure issues
+          if (isRecordingRef.current) {
+            requestAnimationFrame(drawVideoWithShapes);
+          }
+        };
+        
+        // Start the animation loop immediately
+        requestAnimationFrame(drawVideoWithShapes);
+      }
+      
+      // Create a stream from the canvas
+      const canvasStream = canvasRef.current.captureStream(30); // 30fps
+      
+      // Add audio track from original stream if available
+      if (stream && stream.getAudioTracks().length > 0) {
+        const audioTrack = stream.getAudioTracks()[0];
+        if (audioTrack) {
+          console.log("🎥 [RECORD-DEBUG] Adding audio track to canvas stream");
+          canvasStream.addTrack(audioTrack);
+        }
+      }
+      
+      // Store for later cleanup
+      canvasStreamRef.current = canvasStream;
+      
+      // Always use canvas stream for recording
+      const recordingStream = canvasStream;
+      console.log("🎥 [RECORD-DEBUG] Using FORCED canvas stream with shapes rendered directly");
       
       // Create recorder with platform-specific optimizations
       const mediaRecorder = new MediaRecorder(recordingStream, options);
