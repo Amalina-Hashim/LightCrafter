@@ -1528,9 +1528,30 @@ export default function ARSelfieMode({
           
           // CRITICAL PART: Draw shape with maximum visibility
           // Calculate shape position and size
-          const xPosition = canvas.width * (shapePosition.x / 100);
+          // For user-facing camera, we need to reverse the X position to match what's shown in UI
+          let xPosition;
+          if (cameraFacing === 'user' && videoRef.current && 
+              (videoRef.current.classList.contains('transform') || 
+               videoRef.current.style.transform.includes('scale'))) {
+            // The video is mirrored, so we need to flip the X position for the shape
+            xPosition = canvas.width * ((100 - shapePosition.x) / 100);
+            console.log("🎥 [RECORD-DEBUG] Mirroring shape X position for user-facing camera:", 
+                      shapePosition.x, "->", (100 - shapePosition.x));
+          } else {
+            // Normal position for rear camera or when video isn't mirrored
+            xPosition = canvas.width * (shapePosition.x / 100);
+          }
+          
           const yPosition = canvas.height * (shapePosition.y / 100);
           const shapeSize = calculateShapeSize() * (canvas.width / (containerRef.current?.offsetWidth || 300));
+          
+          console.log("🎥 [RECORD-DEBUG] Drawing shape at position:", {
+            x: xPosition, 
+            y: yPosition, 
+            size: shapeSize,
+            cameraFacing,
+            originalPosition: shapePosition
+          });
           
           // Set up shadow for glow effect
           ctx.shadowColor = color;
@@ -1638,22 +1659,51 @@ export default function ARSelfieMode({
       
       // Create a stream from the canvas
       const canvasStream = canvasRef.current.captureStream(30); // 30fps
+      console.log("🎥 [RECORD-DEBUG] Created canvas stream with 30fps");
       
       // Add audio track from original stream if available
       if (stream && stream.getAudioTracks().length > 0) {
         const audioTrack = stream.getAudioTracks()[0];
         if (audioTrack) {
-          console.log("🎥 [RECORD-DEBUG] Adding audio track to canvas stream");
+          console.log("🎥 [RECORD-DEBUG] Found audio track, adding to canvas stream");
           canvasStream.addTrack(audioTrack);
+        } else {
+          console.log("🎥 [RECORD-DEBUG] No audio track available in stream");
         }
+      } else {
+        console.log("🎥 [RECORD-DEBUG] No audio tracks in stream or stream not available");
       }
       
       // Store for later cleanup
       canvasStreamRef.current = canvasStream;
       
-      // Always use canvas stream for recording
+      // Always use canvas stream for recording to ensure shapes are visible
       const recordingStream = canvasStream;
-      console.log("🎥 [RECORD-DEBUG] Using FORCED canvas stream with shapes rendered directly");
+      console.log("🎥 [RECORD-DEBUG] Using canvas stream for recording with shapes rendered directly");
+      
+      // CRITICAL: Verify that shape elements are still visible when recording
+      const shapeElements = document.querySelectorAll('.shape-overlay');
+      console.log(`🎥 [RECORD-DEBUG] Found ${shapeElements.length} shape elements before recording`);
+      
+      // Force shape visibility again right before recording starts
+      shapeElements.forEach((element, index) => {
+        if (element instanceof HTMLElement) {
+          element.style.opacity = '1';
+          element.style.visibility = 'visible';
+          element.style.display = 'block';
+          element.style.zIndex = '9999';
+          
+          // Enhanced shadow/glow for maximum visibility
+          const color = colorValues[currentColor].rgbBright;
+          element.style.filter = `
+            drop-shadow(0 0 20px ${color})
+            drop-shadow(0 0 15px ${color})
+            drop-shadow(0 0 10px white)
+          `;
+          
+          console.log(`🎥 [RECORD-DEBUG] Enhanced shape #${index} visibility right before recording`);
+        }
+      });
       
       // Create recorder with platform-specific optimizations
       const mediaRecorder = new MediaRecorder(recordingStream, options);
@@ -2277,7 +2327,7 @@ export default function ARSelfieMode({
                 </div>
               </div>
             ) : recordedVideoURL ? (
-              // Show recorded video with shape overlay
+              // Show recorded video with enhanced shape overlay
               <div className="relative h-full w-full">
                 <video 
                   src={recordedVideoURL} 
@@ -2286,9 +2336,39 @@ export default function ARSelfieMode({
                   loop 
                   className="h-full w-full object-cover"
                 />
-                {/* Keep showing shape on top of the recorded video */}
-                <div className="absolute inset-0 pointer-events-none">
-                  {renderShape()}
+                {/* Enhanced shape rendering for video playback with stronger effect */}
+                <div 
+                  className="absolute inset-0 pointer-events-none"
+                  style={{
+                    zIndex: 50, 
+                    display: 'flex',
+                    justifyContent: 'center',
+                    alignItems: 'center'
+                  }}
+                >
+                  {/* Add a subtle color overlay to match the captured video */}
+                  <div 
+                    className="absolute inset-0" 
+                    style={{
+                      backgroundColor: colorValues[currentColor].rgbBright,
+                      opacity: 0.1,
+                      mixBlendMode: 'overlay',
+                    }}
+                  />
+                  
+                  {/* Render the shape with stronger visibility for playback */}
+                  <div 
+                    className="relative" 
+                    style={{
+                      filter: `drop-shadow(0 0 20px ${colorValues[currentColor].rgbBright}) 
+                              drop-shadow(0 0 15px ${colorValues[currentColor].rgbBright}) 
+                              drop-shadow(0 0 10px white)`,
+                      opacity: 1,
+                      transform: `scale(1.1)`, // Slightly larger for better visibility
+                    }}
+                  >
+                    {renderShape()}
+                  </div>
                 </div>
               </div>
             ) : (
