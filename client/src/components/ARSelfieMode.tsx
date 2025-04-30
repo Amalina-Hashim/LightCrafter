@@ -866,14 +866,33 @@ export default function ARSelfieMode({
         
         // First, a base color overlay across the entire frame (subtle)
         const overlayColor = colorValues[currentColor].rgbBright;
-        ctx.fillStyle = overlayColor.replace('rgb', 'rgba').replace(')', ', 0.2)'); // Slightly stronger
-        ctx.globalCompositeOperation = 'overlay';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        // Parse color components
+        const colorParser = overlayColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([.\d]+))?\)/);
         
-        // Add a second color layer with 'screen' blend mode for brightness
-        ctx.globalCompositeOperation = 'screen';
-        ctx.fillStyle = overlayColor.replace('rgb', 'rgba').replace(')', ', 0.15)');
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (colorParser) {
+          const r = colorParser[1];
+          const g = colorParser[2];
+          const b = colorParser[3];
+          
+          // Slightly stronger overlay effect
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.2)`;
+          ctx.globalCompositeOperation = 'overlay';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          
+          // Add a second color layer with 'screen' blend mode for brightness
+          ctx.globalCompositeOperation = 'screen';
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.15)`;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        } else {
+          // Fallback in case regex doesn't match
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.2)'; 
+          ctx.globalCompositeOperation = 'overlay';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          
+          ctx.globalCompositeOperation = 'screen';
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
         
         // Add a vignette effect with the color theme
         const gradient = ctx.createRadialGradient(
@@ -882,7 +901,15 @@ export default function ARSelfieMode({
         );
         gradient.addColorStop(0, 'rgba(255, 255, 255, 0)');
         gradient.addColorStop(0.7, 'rgba(255, 255, 255, 0)');
-        gradient.addColorStop(1, overlayColor.replace('rgb', 'rgba').replace(')', ', 0.25)'));
+        // Use the same color parser we already have above
+        if (colorParser) {
+          const r = colorParser[1];
+          const g = colorParser[2];
+          const b = colorParser[3];
+          gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0.25)`);
+        } else {
+          gradient.addColorStop(1, 'rgba(255, 255, 255, 0.25)');
+        }
         
         ctx.globalCompositeOperation = 'overlay';
         ctx.fillStyle = gradient;
@@ -1018,9 +1045,22 @@ export default function ARSelfieMode({
           );
           
           // Add color stops with high transparency
-          flareGradient.addColorStop(0, `${projectionColor.replace('rgb', 'rgba').replace(')', ', 0.5)')}`);
-          flareGradient.addColorStop(0.1, `${projectionColor.replace('rgb', 'rgba').replace(')', ', 0.3)')}`);
-          flareGradient.addColorStop(0.2, `${projectionColor.replace('rgb', 'rgba').replace(')', ', 0.1)')}`);
+          // Parse the projection color to get RGB components
+          const flareColorMatch = projectionColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([.\d]+))?\)/);
+          
+          if (flareColorMatch) {
+            const r = flareColorMatch[1];
+            const g = flareColorMatch[2];
+            const b = flareColorMatch[3];
+            flareGradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.5)`);
+            flareGradient.addColorStop(0.1, `rgba(${r}, ${g}, ${b}, 0.3)`);
+            flareGradient.addColorStop(0.2, `rgba(${r}, ${g}, ${b}, 0.1)`);
+          } else {
+            // Fallback
+            flareGradient.addColorStop(0, 'rgba(255, 255, 255, 0.5)');
+            flareGradient.addColorStop(0.1, 'rgba(255, 255, 255, 0.3)');
+            flareGradient.addColorStop(0.2, 'rgba(255, 255, 255, 0.1)');
+          }
           flareGradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
           
           // Draw lens flare with composite operation
@@ -1370,8 +1410,18 @@ export default function ARSelfieMode({
           // IMPORTANT: Draw color effects
           const color = colorValues[currentColor].rgbBright;
           
-          // Add color tint overlay
-          ctx.fillStyle = color.replace('rgb', 'rgba').replace(')', ', 0.2)');
+          // Add color tint overlay with transparency
+          // Parse the existing rgba color to extract its components
+          const colorComponents = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([.\d]+))?\)/);
+          if (colorComponents) {
+            const r = colorComponents[1];
+            const g = colorComponents[2];
+            const b = colorComponents[3];
+            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.2)`;
+          } else {
+            // Fallback in case the regex doesn't match
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+          }
           ctx.globalCompositeOperation = 'overlay';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           
@@ -1380,8 +1430,19 @@ export default function ARSelfieMode({
             canvas.width/2, canvas.height/2, 0,
             canvas.width/2, canvas.height/2, canvas.width * 0.7
           );
-          spotlightGradient.addColorStop(0, color.replace('rgb', 'rgba').replace(')', ', 0.3)'));
-          spotlightGradient.addColorStop(0.5, color.replace('rgb', 'rgba').replace(')', ', 0.1)'));
+          
+          // Use the same color components from above to create gradient stops
+          if (colorComponents) {
+            const r = colorComponents[1];
+            const g = colorComponents[2];
+            const b = colorComponents[3];
+            spotlightGradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.3)`);
+            spotlightGradient.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, 0.1)`);
+          } else {
+            // Fallback
+            spotlightGradient.addColorStop(0, 'rgba(255, 255, 255, 0.3)');
+            spotlightGradient.addColorStop(0.5, 'rgba(255, 255, 255, 0.1)');
+          }
           spotlightGradient.addColorStop(1, 'rgba(0,0,0,0)');
           
           ctx.globalCompositeOperation = 'screen';
