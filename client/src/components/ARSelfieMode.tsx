@@ -489,6 +489,37 @@ export default function ARSelfieMode({
     // Force showEffects to true using a direct DOM approach - this avoids React re-render issues
     // that might be causing our shapes to disappear
     const shapeElements = document.querySelectorAll('.shape-overlay');
+    
+    // First, make sure the color overlay is visible on the container
+    if (containerRef.current) {
+      // Apply color overlay directly to container
+      const color = colorValues[currentColor];
+      containerRef.current.style.position = 'relative';
+      
+      // Create or use overlay element
+      let overlayElement = containerRef.current.querySelector('.color-overlay') as HTMLElement;
+      if (!overlayElement) {
+        overlayElement = document.createElement('div');
+        overlayElement.className = 'color-overlay';
+        overlayElement.style.position = 'absolute';
+        overlayElement.style.top = '0';
+        overlayElement.style.left = '0';
+        overlayElement.style.width = '100%';
+        overlayElement.style.height = '100%';
+        overlayElement.style.pointerEvents = 'none'; // Don't block interactions
+        containerRef.current.appendChild(overlayElement);
+      }
+      
+      // Apply color with blend mode
+      overlayElement.style.backgroundColor = color.rgbBright;
+      overlayElement.style.opacity = '0.2'; // Subtle but visible
+      overlayElement.style.mixBlendMode = 'overlay';
+      overlayElement.style.zIndex = '5';
+      
+      console.log("🎥 [RECORD-DEBUG] Applied color overlay to container:", color.rgbBright);
+    }
+    
+    // Now enhance each shape element
     shapeElements.forEach(element => {
       if (element instanceof HTMLElement) {
         // Force max visibility
@@ -497,19 +528,36 @@ export default function ARSelfieMode({
         element.style.display = 'block';
         element.style.zIndex = '9999';
         
-        // Add shadow/glow effect
+        // Add shadow/glow effect - make it MUCH stronger
         const color = colorValues[currentColor];
-        element.style.filter = `drop-shadow(0 0 10px ${color.rgbBright})`;
+        // Triple the shadow for extreme visibility
+        element.style.filter = `
+          drop-shadow(0 0 15px ${color.rgbBright})
+          drop-shadow(0 0 10px ${color.rgbBright})
+          drop-shadow(0 0 5px white)
+        `;
         // @ts-ignore - WebKit browsers need this
-        element.style.webkitFilter = `drop-shadow(0 0 10px ${color.rgbBright})`;
+        element.style.webkitFilter = `
+          drop-shadow(0 0 15px ${color.rgbBright})
+          drop-shadow(0 0 10px ${color.rgbBright})
+          drop-shadow(0 0 5px white)
+        `;
         
-        // Find and force SVG color
+        // Find and force SVG color - make it brighter than normal
         const svg = element.querySelector('svg');
         if (svg) {
-          svg.style.fill = color.rgb;
+          svg.style.fill = color.rgbBright;
+          
+          // Add stroke to all paths
+          const paths = svg.querySelectorAll('path');
+          paths.forEach(path => {
+            path.setAttribute('stroke', 'white');
+            path.setAttribute('stroke-width', '2');
+            path.setAttribute('fill', color.rgbBright);
+          });
         }
         
-        console.log("🎥 [RECORD-DEBUG] Forcing shape element visibility with color:", element, color.rgb);
+        console.log("🎥 [RECORD-DEBUG] Forcing shape element visibility with enhanced color:", element, color.rgbBright);
       }
     });
     
@@ -590,6 +638,35 @@ export default function ARSelfieMode({
     if (!containerRef.current) return null;
     
     try {
+      // Add color overlay to container for photo
+      if (containerRef.current) {
+        // Apply color overlay directly to container
+        const color = colorValues[currentColor];
+        containerRef.current.style.position = 'relative';
+        
+        // Create or use overlay element
+        let overlayElement = containerRef.current.querySelector('.color-overlay') as HTMLElement;
+        if (!overlayElement) {
+          overlayElement = document.createElement('div');
+          overlayElement.className = 'color-overlay';
+          overlayElement.style.position = 'absolute';
+          overlayElement.style.top = '0';
+          overlayElement.style.left = '0';
+          overlayElement.style.width = '100%';
+          overlayElement.style.height = '100%';
+          overlayElement.style.pointerEvents = 'none'; // Don't block interactions
+          containerRef.current.appendChild(overlayElement);
+        }
+        
+        // Apply color with blend mode
+        overlayElement.style.backgroundColor = color.rgbBright;
+        overlayElement.style.opacity = '0.2'; // Subtle but visible
+        overlayElement.style.mixBlendMode = 'overlay';
+        overlayElement.style.zIndex = '5';
+        
+        console.log("📸 [PHOTO-DEBUG] Applied color overlay to container for photo:", color.rgbBright);
+      }
+      
       // Force all shapes to be visible with maximum opacity and effects
       const shapeElements = document.querySelectorAll('.shape-overlay');
       shapeElements.forEach(element => {
@@ -600,19 +677,39 @@ export default function ARSelfieMode({
           element.style.zIndex = '9999';
           
           const color = colorValues[currentColor];
-          element.style.filter = `drop-shadow(0 0 10px ${color.rgbBright})`;
-          // @ts-ignore
-          element.style.webkitFilter = `drop-shadow(0 0 10px ${color.rgbBright})`;
+          // Triple the shadow for extreme visibility
+          element.style.filter = `
+            drop-shadow(0 0 15px ${color.rgbBright})
+            drop-shadow(0 0 10px ${color.rgbBright})
+            drop-shadow(0 0 5px white)
+          `;
+          // @ts-ignore - WebKit browsers need this
+          element.style.webkitFilter = `
+            drop-shadow(0 0 15px ${color.rgbBright})
+            drop-shadow(0 0 10px ${color.rgbBright})
+            drop-shadow(0 0 5px white)
+          `;
           
+          // Find and force SVG color - make it brighter than normal
           const svg = element.querySelector('svg');
           if (svg) {
-            svg.style.fill = color.rgb;
+            svg.style.fill = color.rgbBright;
+            
+            // Add stroke to all paths
+            const paths = svg.querySelectorAll('path');
+            paths.forEach(path => {
+              path.setAttribute('stroke', 'white');
+              path.setAttribute('stroke-width', '2');
+              path.setAttribute('fill', color.rgbBright);
+            });
           }
+          
+          console.log("📸 [PHOTO-DEBUG] Enhanced shape visibility for photo:", element);
         }
       });
       
       // Small delay to ensure all styles are applied
-      await new Promise(resolve => setTimeout(resolve, 50));
+      await new Promise(resolve => setTimeout(resolve, 100));
       
       const canvas = await html2canvas(containerRef.current, {
         useCORS: true,
@@ -621,6 +718,19 @@ export default function ARSelfieMode({
         logging: true,
         scale: 2, // Higher resolution
       });
+      
+      // Post-process the canvas to add extra color tinting
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        // Add a subtle color overlay
+        const color = colorValues[currentColor].rgbBright;
+        ctx.fillStyle = color.replace('rgb', 'rgba').replace(')', ', 0.15)');
+        ctx.globalCompositeOperation = 'overlay';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        // Reset composite operation
+        ctx.globalCompositeOperation = 'source-over';
+      }
       
       return canvas.toDataURL('image/png');
     } catch (error) {
@@ -676,10 +786,30 @@ export default function ARSelfieMode({
         // Draw video frame
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         
-        // Apply a subtle color overlay to the entire frame depending on current color
+        // Apply multiple color enhancements to ensure visibility in the recording
+        
+        // First, a base color overlay across the entire frame (subtle)
         const overlayColor = colorValues[currentColor].rgbBright;
-        ctx.fillStyle = overlayColor.replace('rgb', 'rgba').replace(')', ', 0.15)'); // Translucent overlay
+        ctx.fillStyle = overlayColor.replace('rgb', 'rgba').replace(')', ', 0.2)'); // Slightly stronger
         ctx.globalCompositeOperation = 'overlay';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        // Add a second color layer with 'screen' blend mode for brightness
+        ctx.globalCompositeOperation = 'screen';
+        ctx.fillStyle = overlayColor.replace('rgb', 'rgba').replace(')', ', 0.15)');
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        // Add a vignette effect with the color theme
+        const gradient = ctx.createRadialGradient(
+          canvas.width / 2, canvas.height / 2, 0,
+          canvas.width / 2, canvas.height / 2, canvas.width * 0.8
+        );
+        gradient.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        gradient.addColorStop(0.7, 'rgba(255, 255, 255, 0)');
+        gradient.addColorStop(1, overlayColor.replace('rgb', 'rgba').replace(')', ', 0.25)'));
+        
+        ctx.globalCompositeOperation = 'overlay';
+        ctx.fillStyle = gradient;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         
         // Reset composite operation
@@ -870,6 +1000,50 @@ export default function ARSelfieMode({
     console.log("🎥 [RECORD-DEBUG] startRecording called");
     console.log("🎥 [RECORD-DEBUG] Checking if MediaRecorder exists in browser:", 
                 typeof MediaRecorder !== 'undefined' ? "Yes" : "No");
+    
+    // Very important - ensure shapes are visible right from the start of recording
+    setShowEffects(true);
+    
+    // Apply brightest color treatment to shapes
+    const shapeElements = document.querySelectorAll('.shape-overlay');
+    shapeElements.forEach(element => {
+      if (element instanceof HTMLElement) {
+        const color = colorValues[currentColor];
+        
+        // Force extreme visibility styling with maximum brightness
+        element.style.opacity = '1';
+        element.style.visibility = 'visible';
+        element.style.display = 'block';
+        element.style.zIndex = '9999';
+        element.style.filter = `
+          drop-shadow(0 0 20px ${color.rgbBright})
+          drop-shadow(0 0 15px ${color.rgbBright})
+          drop-shadow(0 0 10px white)
+        `;
+        // @ts-ignore
+        element.style.webkitFilter = `
+          drop-shadow(0 0 20px ${color.rgbBright})
+          drop-shadow(0 0 15px ${color.rgbBright})
+          drop-shadow(0 0 10px white)
+        `;
+        
+        const svg = element.querySelector('svg');
+        if (svg) {
+          svg.style.fill = color.rgbBright;
+          const paths = svg.querySelectorAll('path');
+          paths.forEach(path => {
+            path.setAttribute('stroke', 'white');
+            path.setAttribute('stroke-width', '3');
+            path.setAttribute('fill', color.rgbBright);
+          });
+        }
+        
+        console.log("🎥 [RECORD-DEBUG] Applied maximum visibility to shape before recording:", color.rgbBright);
+      }
+    });
+    
+    // Wait a brief moment to ensure DOM updates
+    await new Promise(resolve => setTimeout(resolve, 100));
     
     // First, take a screenshot of the current view with shapes and colors
     console.log("🎥 [RECORD-DEBUG] Capturing current view with shapes for thumbnail/preview");
