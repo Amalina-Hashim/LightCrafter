@@ -448,6 +448,44 @@ export default function ARSelfieMode({
       // Use a delay to ensure all style changes are applied
       await new Promise(resolve => setTimeout(resolve, 50));
       
+      // Temporarily save the video element's original transform style
+      const videoElement = document.querySelector('video');
+      let originalTransform = '';
+      let tempCanvas = null;
+      
+      // For user-facing camera (selfie view), we need to fix the mirroring
+      // to make the final image match what the user sees
+      if (videoElement && cameraFacing === 'user') {
+        console.log("📸 [PHOTO] Preparing to un-mirror selfie photo");
+        originalTransform = videoElement.style.transform;
+        
+        // If using front camera on iOS/selfie mode, we need to un-mirror the image before capture
+        // This ensures the photo matches what the user sees in the viewfinder
+        if (videoElement.classList.contains('transform') || 
+            videoElement.style.transform.includes('scale') || 
+            isIOS) {
+          console.log("📸 [PHOTO] Video element is currently mirrored, applying un-mirroring for capture");
+          
+          try {
+            // Create a special canvas for un-mirroring
+            tempCanvas = document.createElement('canvas');
+            tempCanvas.width = videoElement.videoWidth;
+            tempCanvas.height = videoElement.videoHeight;
+            const ctx = tempCanvas.getContext('2d');
+            
+            if (ctx) {
+              // Draw the video with un-mirroring transformation
+              ctx.translate(tempCanvas.width, 0);
+              ctx.scale(-1, 1);
+              ctx.drawImage(videoElement, 0, 0, tempCanvas.width, tempCanvas.height);
+            }
+          } catch (e) {
+            console.error("📸 [PHOTO] Error in preparing un-mirrored canvas:", e);
+            // We'll fall back to the normal capture if this fails
+          }
+        }
+      }
+      
       // Attempt to render entire container including video and shapes
       const canvas = await html2canvas(containerRef.current, {
         useCORS: true,
@@ -458,11 +496,47 @@ export default function ARSelfieMode({
         ignoreElements: (element) => {
           // Don't ignore any elements to make sure shapes are captured
           return false;
+        },
+        onclone: (documentClone) => {
+          // For front-facing camera, fix the mirroring in the captured photo
+          // so that it matches what the user sees (mirrored preview → non-mirrored photo)
+          if (cameraFacing === 'user') {
+            const clonedVideo = documentClone.querySelector('video');
+            const clonedShapes = documentClone.querySelectorAll('.shape-overlay');
+            
+            // Un-mirror the video and shapes in the cloned document before capture
+            if (clonedVideo) {
+              console.log("📸 [PHOTO] Un-mirroring video in cloned document before capture");
+              // Remove mirroring transform from the cloned video
+              clonedVideo.style.transform = '';
+              clonedVideo.classList.remove('transform', '-scale-x-100');
+            }
+            
+            // Adjust the shape position to match what the user sees
+            clonedShapes.forEach(shape => {
+              if (shape instanceof HTMLElement) {
+                // Manually adjust the shape's position to match the perceived position
+                // This is essentially a horizontal flip of position
+                const currentLeft = shape.style.left;
+                if (currentLeft && currentLeft.includes('%')) {
+                  const position = parseFloat(currentLeft);
+                  const newPosition = 100 - position; // Horizontal flip
+                  shape.style.left = `${newPosition}%`;
+                  console.log(`📸 [PHOTO] Adjusting shape position from ${currentLeft} to ${newPosition}% for un-mirrored capture`);
+                }
+              }
+            });
+          }
         }
       });
       
       const image = canvas.toDataURL('image/png');
       setCapturedImage(image);
+      
+      // Restore original transform if needed
+      if (videoElement && originalTransform) {
+        videoElement.style.transform = originalTransform;
+      }
       
       toast({
         title: "Photo captured!",
@@ -476,7 +550,7 @@ export default function ARSelfieMode({
         variant: "destructive"
       });
     }
-  }, [toast, currentColor, colorValues]);
+  }, [toast, currentColor, colorValues, cameraFacing, isIOS]);
   
   // Function to handle video recording
   function toggleRecording() {
