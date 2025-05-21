@@ -54,22 +54,11 @@ html, body {
     position: fixed;
     width: 100%;
     overflow-x: hidden;
-    /* Mobile browsers, especially iOS Safari, need extra bottom space for UI elements */
-    padding-bottom: env(safe-area-inset-bottom, 60px);
   }
   
-  /* iOS Safari address bar fix - add extra padding */
-  @supports (-webkit-touch-callout: none) {
-    .control-panel-container {
-      padding-bottom: 80px !important; /* Force extra padding on iOS */
-      margin-bottom: env(safe-area-inset-bottom, 60px);
-    }
-    
-    /* Fix main button for iOS Safari to ensure it's not hidden */
-    .main-toggle-button {
-      margin-bottom: env(safe-area-inset-bottom, 60px) !important;
-      padding-bottom: 30px !important;
-    }
+  /* iOS Safari address bar fix - extra bottom padding */
+  .control-panel-container {
+    padding-bottom: max(30px, env(safe-area-inset-bottom, 30px));
   }
 }
 

@@ -179,22 +179,23 @@ export default function ControlPanel() {
           </button>
         </div>
         
-        {/* Main Toggle Button with increased padding for iOS Safari */}
-        <button 
-          onClick={toggleLight}
-          className={`w-full py-6 mb-10 rounded-xl text-white font-semibold flex items-center justify-center space-x-2 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 transition-all ${isLightOn ? 'bg-error hover:bg-red-700 focus:ring-red-500' : 'bg-primary hover:bg-purple-700'}`}
-          aria-label={isLightOn ? "Turn off light" : "Light up"}
-          style={{ marginBottom: 'env(safe-area-inset-bottom, 30px)' }}
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            {isLightOn ? (
-              <path d="M9 18h6M12 6V2M15.5 8.5l2-2M8.5 8.5l-2-2M4 12h2M18 12h2M15.5 15.5l2 2M8.5 15.5l-2 2M12 18v4"></path>
-            ) : (
-              <path d="M13 2h-2v3h2zM13 19h-2v3h2zM5 15H2v2h3zM22 15h-3v2h3zM9.5 7.5 7 5l-1.5 1.5L8 9zM16 5l-7 7 1.5 1.5L17.5 7zM12 22l4.5-4.5-1.5-1.5-3 3zM8 15l-5 5 1.5 1.5L9.5 17z"></path>
-            )}
-          </svg>
-          <span>{isLightOn ? "Turn Off" : "Light Up"}</span>
-        </button>
+        {/* Main Toggle Button with extra padding for iOS Safari */}
+        <div className="relative pb-safe" style={{paddingBottom: 'env(safe-area-inset-bottom, 40px)'}}>
+          <button 
+            onClick={toggleLight}
+            className={`w-full py-6 rounded-xl text-white font-semibold flex items-center justify-center space-x-2 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 transition-all main-toggle-button ${isLightOn ? 'bg-error hover:bg-red-700 focus:ring-red-500' : 'bg-primary hover:bg-purple-700'}`}
+            aria-label={isLightOn ? "Turn off light" : "Light up"}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              {isLightOn ? (
+                <path d="M9 18h6M12 6V2M15.5 8.5l2-2M8.5 8.5l-2-2M4 12h2M18 12h2M15.5 15.5l2 2M8.5 15.5l-2 2M12 18v4"></path>
+              ) : (
+                <path d="M13 2h-2v3h2zM13 19h-2v3h2zM5 15H2v2h3zM22 15h-3v2h3zM9.5 7.5 7 5l-1.5 1.5L8 9zM16 5l-7 7 1.5 1.5L17.5 7zM12 22l4.5-4.5-1.5-1.5-3 3zM8 15l-5 5 1.5 1.5L9.5 17z"></path>
+              )}
+            </svg>
+            <span>{isLightOn ? "Turn Off" : "Light Up"}</span>
+          </button>
+        </div>
       </div>
     </div>
   );
