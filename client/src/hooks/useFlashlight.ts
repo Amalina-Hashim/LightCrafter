@@ -296,14 +296,55 @@ export default function useFlashlight() {
   const toggleTorch = async (state: boolean) => {
     if (videoTrackRef.current) {
       try {
+        // Log the attempt to toggle torch
+        console.log(`🔦 [FLASH] Attempting to toggle torch: ${state ? 'ON' : 'OFF'}`);
+        
+        // First try with standard constraint
         const constraints: ExtendedTrackConstraints = {
           advanced: [{ torch: state } as TorchCapability]
         };
         
-        await videoTrackRef.current.applyConstraints(constraints as MediaTrackConstraints);
+        // Try applying the standard constraint
+        try {
+          await videoTrackRef.current.applyConstraints(constraints as MediaTrackConstraints);
+          console.log(`🔦 [FLASH] Standard torch toggle ${state ? 'ON' : 'OFF'} successful`);
+          return true;
+        } catch (standardError) {
+          console.log(`🔦 [FLASH] Standard torch toggle failed, trying fallbacks:`, standardError);
+          
+          // Try Android fillLightMode fallback
+          try {
+            const fillLightConstraint = {
+              advanced: [{ fillLightMode: state ? 'flash' : 'off' } as FillLightCapability]
+            };
+            await videoTrackRef.current.applyConstraints(fillLightConstraint as unknown as MediaTrackConstraints);
+            console.log(`🔦 [FLASH] Android fillLightMode toggle ${state ? 'ON' : 'OFF'} successful`);
+            return true;
+          } catch (fillLightError) {
+            console.log(`🔦 [FLASH] Android fillLightMode toggle failed:`, fillLightError);
+            
+            // Last resort - try with a different constraint structure
+            try {
+              // Some devices use a different constraints structure
+              const alternativeConstraints = {
+                torch: state
+              };
+              await videoTrackRef.current.applyConstraints(alternativeConstraints as MediaTrackConstraints);
+              console.log(`🔦 [FLASH] Alternative torch toggle ${state ? 'ON' : 'OFF'} successful`);
+              return true;
+            } catch (altError) {
+              console.log(`🔦 [FLASH] Alternative torch toggle failed:`, altError);
+              throw new Error("All torch toggle methods failed");
+            }
+          }
+        }
       } catch (error) {
-        console.error('Error toggling torch:', error);
+        console.error('🔦 [FLASH] Error toggling torch after trying all methods:', error);
+        return false;
       }
+    } else {
+      console.warn('🔦 [FLASH] Cannot toggle torch: No video track available');
+      return false;
     }
   };
   
@@ -312,47 +353,91 @@ export default function useFlashlight() {
   };
 
   const startPulsingLight = (mode: LightMode) => {
+    console.log(`🔦 [FLASH] Starting pulse for mode: ${mode}`);
     setCurrentMode(mode);
     setIsPulsing(true);
     
     // Clear any existing interval
     if (pulseIntervalRef.current !== null) {
       window.clearInterval(pulseIntervalRef.current);
+      pulseIntervalRef.current = null;
     }
     
-    // Set up pulsing pattern based on mode
-    if (mode === 'memory-pulse') {
-      // Slow, gentle pulsing
-      pulseIntervalRef.current = window.setInterval(() => {
-        toggleTorch(false).then(() => {
-          setTimeout(() => toggleTorch(true), 300);
-        });
-      }, 2000);
-    } else if (mode === 'color-cycle') {
-      // Faster, rhythmic pattern
-      let count = 0;
-      pulseIntervalRef.current = window.setInterval(() => {
-        // Create a pattern: on-off-on-off-on-long pause
-        if (count % 5 === 0) {
-          toggleTorch(false).then(() => {
-            setTimeout(() => toggleTorch(true), 700);
+    // First ensure flashlight is on before starting pulse
+    toggleTorch(true).then(success => {
+      if (!success) {
+        console.warn("🔦 [FLASH] Could not turn on flashlight before starting pulse");
+        
+        // Try one more time with a delay
+        setTimeout(() => {
+          toggleTorch(true).then(retrySuccess => {
+            if (!retrySuccess) {
+              console.error("🔦 [FLASH] Failed to enable flashlight after retry, cannot pulse");
+              return;
+            }
           });
-        } else {
-          toggleTorch(false).then(() => {
-            setTimeout(() => toggleTorch(true), 100);
+        }, 500);
+      }
+      
+      console.log(`🔦 [FLASH] Setting up pulse pattern for ${mode}`);
+      
+      // Set up pulsing pattern based on mode
+      if (mode === 'memory-pulse') {
+        // Slow, gentle pulsing
+        console.log("🔦 [FLASH] Starting memory-pulse pattern");
+        let isOn = true;
+        
+        pulseIntervalRef.current = window.setInterval(() => {
+          isOn = !isOn;
+          toggleTorch(isOn).then(success => {
+            if (!success && isOn) {
+              // If turning on fails, try one more time
+              setTimeout(() => toggleTorch(true), 100);
+            }
           });
-        }
-        count++;
-      }, 800);
-    } else if (mode === 'warm-glow') {
-      // Subtle, barely noticeable pulsing
-      pulseIntervalRef.current = window.setInterval(() => {
-        toggleTorch(false).then(() => {
-          setTimeout(() => toggleTorch(true), 100);
-        });
-      }, 5000);
-    }
-    // For 'shine-to-share', no pulsing needed
+        }, 1800);
+      } else if (mode === 'color-cycle') {
+        // Faster, rhythmic pattern
+        console.log("🔦 [FLASH] Starting color-cycle pattern");
+        let count = 0;
+        
+        pulseIntervalRef.current = window.setInterval(() => {
+          const isOn = count % 2 === 0;
+          // Create a pattern: on-off-on-off-on-long pause
+          toggleTorch(isOn).then(success => {
+            if (!success && isOn) {
+              // If turning on fails, try one more time
+              setTimeout(() => toggleTorch(true), 100);
+            }
+          });
+          
+          count++;
+        }, 600);
+      } else if (mode === 'warm-glow') {
+        // Subtle, barely noticeable pulsing
+        console.log("🔦 [FLASH] Starting warm-glow pattern");
+        
+        // More reliable pattern - toggle every 5 seconds
+        pulseIntervalRef.current = window.setInterval(() => {
+          // Briefly turn off then on for a "glow" effect
+          toggleTorch(false).then(() => {
+            // Short delay before turning back on
+            setTimeout(() => {
+              toggleTorch(true).then(success => {
+                if (!success) {
+                  // If turning on fails, try one more time
+                  setTimeout(() => toggleTorch(true), 200);
+                }
+              });
+            }, 150);
+          });
+        }, 5000);
+      } else if (mode === 'shine-to-share') {
+        // For shine-to-share, keep flashlight steady on
+        console.log("🔦 [FLASH] Keeping flashlight steady on for shine-to-share");
+        toggleTorch(true);
+      }
+    });
   };
 
   const stopPulsingLight = () => {
