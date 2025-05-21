@@ -1061,8 +1061,27 @@ export default function ARSelfieMode({
         // Clear canvas
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         
-        // Draw video frame
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        // Draw video frame - handle mirroring for front camera
+        if (cameraFacing === 'user') {
+          // For front-facing camera, we need to un-mirror the recording
+          // since we want the final video to show what the camera actually sees, not mirrored
+          ctx.save();
+          
+          // Flip horizontally
+          ctx.translate(canvas.width, 0);
+          ctx.scale(-1, 1);
+          
+          // Draw the video with this transform
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          
+          // Restore context
+          ctx.restore();
+          
+          console.log("🎬 [CANVAS-RECORD-FRAME] Un-mirrored front camera video for recording");
+        } else {
+          // For regular back camera, draw normally
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        }
         
         // Apply multiple color enhancements to ensure visibility in the recording
         
