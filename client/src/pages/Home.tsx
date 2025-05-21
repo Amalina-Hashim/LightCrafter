@@ -13,7 +13,8 @@ export default function Home() {
 
   return (
     <div className="font-sans bg-dark text-light min-h-screen flex flex-col select-none">
-      <div className="flex flex-col h-screen relative overflow-hidden">
+      {/* Added padding-bottom to ensure content is visible above Safari's bottom UI */}
+      <div className="flex flex-col h-screen relative overflow-hidden pb-safe">
         <Header />
         <LightDisplay />
         <ControlPanel />
