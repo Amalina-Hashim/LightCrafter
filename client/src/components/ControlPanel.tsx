@@ -17,7 +17,7 @@ export default function ControlPanel() {
   } = useContext(LightContext);
 
   return (
-    <div className="mt-auto z-10 pb-safe">
+    <div className="mt-auto z-10 pb-safe control-panel-container">
       {/* AR Selfie Mode */}
       {selfieMode && 
         <ARSelfieMode 
@@ -179,11 +179,12 @@ export default function ControlPanel() {
           </button>
         </div>
         
-        {/* Main Toggle Button */}
+        {/* Main Toggle Button with increased padding for iOS Safari */}
         <button 
           onClick={toggleLight}
-          className={`w-full py-4 rounded-xl text-white font-semibold flex items-center justify-center space-x-2 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 transition-all ${isLightOn ? 'bg-error hover:bg-red-700 focus:ring-red-500' : 'bg-primary hover:bg-purple-700'}`}
+          className={`w-full py-6 mb-10 rounded-xl text-white font-semibold flex items-center justify-center space-x-2 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 transition-all ${isLightOn ? 'bg-error hover:bg-red-700 focus:ring-red-500' : 'bg-primary hover:bg-purple-700'}`}
           aria-label={isLightOn ? "Turn off light" : "Light up"}
+          style={{ marginBottom: 'env(safe-area-inset-bottom, 30px)' }}
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             {isLightOn ? (
