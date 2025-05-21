@@ -1381,13 +1381,34 @@ export default function ARSelfieMode({
     console.log("🎥 [RECORD-DEBUG] Checking if MediaRecorder exists in browser:", 
                 typeof MediaRecorder !== 'undefined' ? "Yes" : "No");
     
-    // CRITICAL FIX: Directly create a shape manually rather than relying on React state
-    // This ensures the shape is visible during recording even if React components don't update
-    console.log("🎥 [RECORD-DEBUG] EMERGENCY SHAPE CREATION");
+    // CRITICAL FIX: First check if we already have a dynamic shape to use
+    // If so, don't create a duplicated emergency shape
+    console.log("🎥 [RECORD-DEBUG] SHAPE MANAGEMENT FOR RECORDING");
     
-    // Create a custom SVG shape element if it doesn't already exist
+    // First, remove any existing shape from the main Light UI app
+    const mainAppShape = document.querySelector('.shape-projection');
+    if (mainAppShape instanceof HTMLElement) {
+      console.log("🎥 [RECORD-DEBUG] Hiding main app shape to prevent duplicates");
+      mainAppShape.style.display = 'none';
+    }
+    
+    // Check for a dynamic shape first
+    const dynamicShape = document.querySelector('.dynamic-shape');
+    let useExistingShape = false;
+    
+    if (dynamicShape instanceof HTMLElement) {
+      console.log("🎥 [RECORD-DEBUG] Using existing dynamic shape for recording");
+      useExistingShape = true;
+      
+      // Ensure the dynamic shape is positioned and styled correctly
+      dynamicShape.style.zIndex = "9999";
+      dynamicShape.style.opacity = "1";
+      dynamicShape.style.visibility = "visible";
+    }
+    
+    // Only create a new emergency shape if we don't have a dynamic shape
     const emergencyShape = document.getElementById('emergency-shape');
-    if (!emergencyShape && containerRef.current) {
+    if (!useExistingShape && !emergencyShape && containerRef.current) {
       console.log("🎥 [RECORD-DEBUG] Creating emergency shape SVG");
       
       // Create SVG element
