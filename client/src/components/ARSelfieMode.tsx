@@ -1379,19 +1379,26 @@ export default function ARSelfieMode({
       mainAppShape.style.display = 'none';
     }
     
-    // Check for a dynamic shape first
-    const dynamicShape = document.querySelector('.dynamic-shape');
-    let useExistingShape = false;
+    // IMPORTANT: First, remove ALL shape elements to avoid duplicates
+    // This is a comprehensive cleanup to prevent any duplicate shapes
+    console.log("🎥 [RECORD-DEBUG] Performing complete shape cleanup");
     
-    if (dynamicShape instanceof HTMLElement) {
-      console.log("🎥 [RECORD-DEBUG] Using existing dynamic shape for recording");
-      useExistingShape = true;
-      
-      // Ensure the dynamic shape is positioned and styled correctly
-      dynamicShape.style.zIndex = "9999";
-      dynamicShape.style.opacity = "1";
-      dynamicShape.style.visibility = "visible";
-    }
+    // Remove all dynamic shapes
+    const dynamicShapes = document.querySelectorAll('.dynamic-shape');
+    dynamicShapes.forEach(shape => {
+      console.log("🎥 [RECORD-DEBUG] Removing dynamic shape:", shape);
+      shape.remove();
+    });
+    
+    // Remove any emergency shapes that might exist
+    const emergencyShapes = document.querySelectorAll('#emergency-shape');
+    emergencyShapes.forEach(shape => {
+      console.log("🎥 [RECORD-DEBUG] Removing emergency shape:", shape);
+      shape.remove();
+    });
+    
+    // Variable to track if we're going to use an existing shape or create new
+    let useExistingShape = false;
     
     // Only create a new emergency shape if we don't have a dynamic shape
     const emergencyShape = document.getElementById('emergency-shape');
@@ -1721,19 +1728,14 @@ export default function ARSelfieMode({
           
           // CRITICAL PART: Draw shape with maximum visibility
           // Calculate shape position and size
-          // For user-facing camera, we need to reverse the X position to match what's shown in UI
-          let xPosition;
-          if (cameraFacing === 'user' && videoRef.current && 
-              (videoRef.current.classList.contains('transform') || 
-               videoRef.current.style.transform.includes('scale'))) {
-            // The video is mirrored, so we need to flip the X position for the shape
-            xPosition = canvas.width * ((100 - shapePosition.x) / 100);
-            console.log("🎥 [RECORD-DEBUG] Mirroring shape X position for user-facing camera:", 
-                      shapePosition.x, "->", (100 - shapePosition.x));
-          } else {
-            // Normal position for rear camera or when video isn't mirrored
-            xPosition = canvas.width * (shapePosition.x / 100);
-          }
+          // IMPORTANT FIX: Always use consistent positioning to avoid flipping
+          // We won't try to mirror/unmirror positions during recording
+          
+          // Calculate position consistently - same for both recording and playback
+          const xPosition = canvas.width * (shapePosition.x / 100);
+          
+          console.log("🎥 [RECORD-DEBUG] Using consistent shape positioning, camera facing:", cameraFacing, 
+                    "position:", shapePosition.x, "->", xPosition);
           
           const yPosition = canvas.height * (shapePosition.y / 100);
           const shapeSize = calculateShapeSize() * (canvas.width / (containerRef.current?.offsetWidth || 300));
