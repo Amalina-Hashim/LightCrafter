@@ -1061,27 +1061,14 @@ export default function ARSelfieMode({
         // Clear canvas
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         
-        // Draw video frame - handle mirroring for front camera
-        if (cameraFacing === 'user') {
-          // For front-facing camera, we need to un-mirror the recording
-          // since we want the final video to show what the camera actually sees, not mirrored
-          ctx.save();
-          
-          // Flip horizontally
-          ctx.translate(canvas.width, 0);
-          ctx.scale(-1, 1);
-          
-          // Draw the video with this transform
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          
-          // Restore context
-          ctx.restore();
-          
-          console.log("🎬 [CANVAS-RECORD-FRAME] Un-mirrored front camera video for recording");
-        } else {
-          // For regular back camera, draw normally
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        }
+        // Draw video frame - do NOT change mirroring during recording
+        // We'll handle mirroring during playback instead
+        // This prevents the jarring flip effect when recording stops
+        
+        // Just draw the video as it is - maintain the same orientation throughout
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        
+        console.log("🎬 [CANVAS-RECORD-FRAME] Drawing video frame with native orientation, camera facing:", cameraFacing);
         
         // Apply multiple color enhancements to ensure visibility in the recording
         
@@ -2547,8 +2534,8 @@ export default function ARSelfieMode({
                   loop 
                   className="h-full w-full object-cover"
                   style={{ 
-                    /* Apply correct orientation based on camera mode during recording */
-                    transform: localStorage.getItem('ar_recording_camera_facing') === 'user' ? 'scaleX(-1)' : 'none' 
+                    /* Don't apply any transform during playback to match recording orientation */
+                    transform: 'none'
                   }}
                   onPlay={(e) => {
                     console.log('🎥 [PLAYBACK] Video playback started with orientation:', 
