@@ -489,41 +489,43 @@ export default function ARSelfieMode({
       // Use a delay to ensure all style changes are applied
       await new Promise(resolve => setTimeout(resolve, 50));
       
+      // CRITICAL CHANGE: Remove the shape from the main app temporarily
+      // This ensures we won't have duplicate shapes in the capture
+      const mainAppShape = document.querySelector('.shape-projection');
+      if (mainAppShape instanceof HTMLElement) {
+        console.log("📸 [PHOTO] Temporarily hiding main app shape during capture");
+        mainAppShape.style.display = 'none';
+      }
+      
       // Temporarily save the video element's original transform style
       const videoElement = document.querySelector('video');
       let originalTransform = '';
       let tempCanvas = null;
       
-      // For user-facing camera (selfie view), we need to fix the mirroring
-      // to make the final image match what the user sees
+      // Prepare camera-specific transformations for front-facing camera
       if (videoElement && cameraFacing === 'user') {
-        console.log("📸 [PHOTO] Preparing to un-mirror selfie photo");
-        originalTransform = videoElement.style.transform;
+        console.log("📸 [PHOTO] Preparing front camera photo capture");
+        originalTransform = videoElement.style.transform || '';
         
-        // If using front camera on iOS/selfie mode, we need to un-mirror the image before capture
-        // This ensures the photo matches what the user sees in the viewfinder
-        if (videoElement.classList.contains('transform') || 
-            videoElement.style.transform.includes('scale') || 
-            isIOS) {
-          console.log("📸 [PHOTO] Video element is currently mirrored, applying un-mirroring for capture");
+        // Handle shape mirroring for front camera
+        const dynamicShape = containerRef.current.querySelector('.dynamic-shape');
+        if (dynamicShape instanceof HTMLElement) {
+          console.log("📸 [PHOTO] Processing dynamic shape for front camera");
           
-          try {
-            // Create a special canvas for un-mirroring
-            tempCanvas = document.createElement('canvas');
-            tempCanvas.width = videoElement.videoWidth;
-            tempCanvas.height = videoElement.videoHeight;
-            const ctx = tempCanvas.getContext('2d');
-            
-            if (ctx) {
-              // Draw the video with un-mirroring transformation
-              ctx.translate(tempCanvas.width, 0);
-              ctx.scale(-1, 1);
-              ctx.drawImage(videoElement, 0, 0, tempCanvas.width, tempCanvas.height);
-            }
-          } catch (e) {
-            console.error("📸 [PHOTO] Error in preparing un-mirrored canvas:", e);
-            // We'll fall back to the normal capture if this fails
+          if (dynamicShape.style.transform && dynamicShape.style.transform.includes('scaleX(-1)')) {
+            // If shape is already mirrored, temporarily un-mirror it for capture
+            console.log("📸 [PHOTO] Removing mirroring from shape for capture");
+            dynamicShape.setAttribute('data-original-transform', dynamicShape.style.transform);
+            dynamicShape.style.transform = dynamicShape.style.transform.replace('scaleX(-1)', '');
           }
+          
+          // Make shape extremely visible for capture
+          dynamicShape.style.opacity = '1';
+          dynamicShape.style.zIndex = '9999';
+          
+          // Add enhanced glow effect for better visibility in capture
+          const color = colorValues[currentColor];
+          dynamicShape.style.filter = `drop-shadow(0 0 15px ${color.rgbBright}) drop-shadow(0 0 10px white)`;
         }
       }
       
@@ -539,31 +541,91 @@ export default function ARSelfieMode({
           return false;
         },
         onclone: (documentClone) => {
-          // For front-facing camera, fix the mirroring in the captured photo
-          // so that it matches what the user sees (mirrored preview → non-mirrored photo)
+          console.log("📸 [PHOTO] HTML2Canvas clone created, processing elements");
+          
+          // CRITICAL FIX: For front-facing camera, handle mirroring precisely
+          // in both the video and shape elements
           if (cameraFacing === 'user') {
+            // Get all elements in the cloned document that need adjustment
             const clonedVideo = documentClone.querySelector('video');
             const clonedShapes = documentClone.querySelectorAll('.shape-overlay');
             
-            // Un-mirror the video and shapes in the cloned document before capture
+            console.log(`📸 [PHOTO] Processing ${clonedShapes.length} shapes in cloned document`);
+            
+            // 1. First handle the video element
             if (clonedVideo) {
-              console.log("📸 [PHOTO] Un-mirroring video in cloned document before capture");
-              // Remove mirroring transform from the cloned video
-              clonedVideo.style.transform = '';
-              clonedVideo.classList.remove('transform', '-scale-x-100');
+              console.log("📸 [PHOTO] Handling video element in clone");
+              
+              // We need to REMOVE the mirror effect from the video
+              // since the final image should show what the camera actually sees
+              if (clonedVideo.style.transform && clonedVideo.style.transform.includes('scaleX(-1)')) {
+                console.log("📸 [PHOTO] Removing mirroring from video element");
+                clonedVideo.style.transform = '';
+              }
+              
+              // Also remove any CSS classes that might cause mirroring
+              clonedVideo.classList.remove('transform', '-scale-x-100', 'scale-x-[-1]');
             }
             
-            // Adjust the shape position to match what the user sees
-            clonedShapes.forEach(shape => {
+            // 2. Now handle all shape elements in the cloned document
+            clonedShapes.forEach((shape, index) => {
               if (shape instanceof HTMLElement) {
-                // Manually adjust the shape's position to match the perceived position
-                // This is essentially a horizontal flip of position
-                const currentLeft = shape.style.left;
-                if (currentLeft && currentLeft.includes('%')) {
-                  const position = parseFloat(currentLeft);
-                  const newPosition = 100 - position; // Horizontal flip
-                  shape.style.left = `${newPosition}%`;
-                  console.log(`📸 [PHOTO] Adjusting shape position from ${currentLeft} to ${newPosition}% for un-mirrored capture`);
+                // We have two possible scenarios:
+                // A. A shape that's already mirrored (from the camera view) needs to be un-mirrored
+                // B. A shape that's not mirrored might need to flip its horizontal position
+                
+                console.log(`📸 [PHOTO] Processing shape #${index} in cloned document`);
+                
+                // First check if this shape has a transform with mirroring
+                const hasScaleTransform = shape.style.transform && shape.style.transform.includes('scaleX(-1)');
+                
+                if (hasScaleTransform) {
+                  // A. Remove the mirroring effect
+                  console.log(`📸 [PHOTO] Removing scaleX(-1) from shape #${index}`);
+                  shape.style.transform = shape.style.transform.replace('scaleX(-1)', '');
+                } else {
+                  // B. If no mirroring applied, we need to adjust its position manually
+                  console.log(`📸 [PHOTO] No transform on shape #${index}, adjusting position instead`);
+                  
+                  // Only outside the container shapes need to be hidden completely
+                  const containerSelector = '[data-camera-container="true"]';
+                  const clonedContainer = documentClone.querySelector(containerSelector);
+                  const isInContainer = clonedContainer?.contains(shape);
+                  
+                  if (!isInContainer) {
+                    console.log(`📸 [PHOTO] Shape #${index} is outside container, hiding it`);
+                    shape.style.display = 'none';
+                    shape.style.visibility = 'hidden';
+                    shape.style.opacity = '0';
+                  } else {
+                    // Only proceed with position adjustment if in container
+                    // For shapes inside the container, adjust horizontal position if needed
+                    const currentLeft = shape.style.left;
+                    if (currentLeft && currentLeft.includes('%')) {
+                      const position = parseFloat(currentLeft);
+                      // Only flip if not already centered (position !== 50)
+                      if (Math.abs(position - 50) > 1) {
+                        const newPosition = 100 - position; // Horizontal flip
+                        shape.style.left = `${newPosition}%`;
+                        console.log(`📸 [PHOTO] Adjusted shape position from ${position}% to ${newPosition}%`);
+                      }
+                    }
+                  }
+                }
+              }
+            });
+          } else {
+            // For rear camera, just hide any shapes outside the container
+            const clonedShapes = documentClone.querySelectorAll('.shape-overlay');
+            const containerSelector = '[data-camera-container="true"]';
+            const clonedContainer = documentClone.querySelector(containerSelector);
+            
+            clonedShapes.forEach((shape, index) => {
+              if (shape instanceof HTMLElement) {
+                const isInContainer = clonedContainer?.contains(shape);
+                if (!isInContainer) {
+                  console.log(`📸 [PHOTO] Hiding shape #${index} outside container for rear camera`);
+                  shape.style.display = 'none';
                 }
               }
             });
