@@ -422,28 +422,69 @@ export default function ARSelfieMode({
     if (!containerRef.current) return;
     
     try {
-      // Force visibility of shapes and colors right before capture
+      // CRITICAL FIX: Detect and handle duplicate shapes before capture
       const shapeElements = document.querySelectorAll('.shape-overlay');
-      shapeElements.forEach(element => {
-        if (element instanceof HTMLElement) {
-          element.style.opacity = '1';
-          element.style.visibility = 'visible';
-          element.style.display = 'block';
-          element.style.zIndex = '9999';
-          
-          // Add shadow/glow effect
-          const color = colorValues[currentColor];
-          element.style.filter = `drop-shadow(0 0 10px ${color.rgbBright})`;
-          // @ts-ignore - WebKit browsers need this
-          element.style.webkitFilter = `drop-shadow(0 0 10px ${color.rgbBright})`;
-          
-          // Find and force SVG color
-          const svg = element.querySelector('svg');
-          if (svg) {
-            svg.style.fill = color.rgb;
+      console.log(`📸 [PHOTO] Found ${shapeElements.length} shape overlays before capture`);
+      
+      // If we have more than one shape, ensure only the one in our container is visible
+      if (shapeElements.length > 1) {
+        console.log(`📸 [PHOTO] Fixing duplicate shapes - only keeping the one in our container`);
+        
+        shapeElements.forEach((element, index) => {
+          if (element instanceof HTMLElement) {
+            // Check if this element is a child of our container
+            const isInContainer = containerRef.current?.contains(element);
+            
+            if (isInContainer) {
+              console.log(`📸 [PHOTO] Keeping shape #${index} visible (in our container)`);
+              element.style.opacity = '1';
+              element.style.visibility = 'visible';
+              element.style.display = 'block';
+              element.style.zIndex = '9999';
+              
+              // Add shadow/glow effect
+              const color = colorValues[currentColor];
+              element.style.filter = `drop-shadow(0 0 10px ${color.rgbBright})`;
+              // @ts-ignore - WebKit browsers need this
+              element.style.webkitFilter = `drop-shadow(0 0 10px ${color.rgbBright})`;
+              
+              // Find and force SVG color
+              const svg = element.querySelector('svg');
+              if (svg) {
+                svg.style.fill = color.rgb;
+              }
+            } else {
+              // Hide any shapes not in our container during capture
+              console.log(`📸 [PHOTO] Hiding shape #${index} (outside our container)`);
+              element.style.opacity = '0';
+              element.style.visibility = 'hidden';
+              element.style.display = 'none';
+            }
           }
-        }
-      });
+        });
+      } else {
+        // Normal case - just one shape, make it visible
+        shapeElements.forEach(element => {
+          if (element instanceof HTMLElement) {
+            element.style.opacity = '1';
+            element.style.visibility = 'visible';
+            element.style.display = 'block';
+            element.style.zIndex = '9999';
+            
+            // Add shadow/glow effect
+            const color = colorValues[currentColor];
+            element.style.filter = `drop-shadow(0 0 10px ${color.rgbBright})`;
+            // @ts-ignore - WebKit browsers need this
+            element.style.webkitFilter = `drop-shadow(0 0 10px ${color.rgbBright})`;
+            
+            // Find and force SVG color
+            const svg = element.querySelector('svg');
+            if (svg) {
+              svg.style.fill = color.rgb;
+            }
+          }
+        });
+      }
       
       // Use a delay to ensure all style changes are applied
       await new Promise(resolve => setTimeout(resolve, 50));
@@ -653,6 +694,31 @@ export default function ARSelfieMode({
     // Debug current shape state BEFORE we start recording
     console.log("🎥 [RECORD-DEBUG] Shape elements before recording:", document.querySelectorAll('.shape-overlay').length);
     console.log("🎥 [RECORD-DEBUG] currentShape before recording:", currentShape);
+    
+    // CRITICAL FIX: Handle potential duplicate shapes in video recording
+    if (document.querySelectorAll('.shape-overlay').length > 1) {
+      console.log("🎥 [RECORD-DEBUG] Found multiple shape overlays - fixing duplicates for recording");
+      
+      const shapeElements = document.querySelectorAll('.shape-overlay');
+      shapeElements.forEach((element, index) => {
+        if (element instanceof HTMLElement) {
+          // Only show shapes that are in our container
+          const isInContainer = containerRef.current?.contains(element);
+          
+          if (isInContainer) {
+            console.log(`🎥 [RECORD-DEBUG] Keeping shape #${index} visible for recording (in container)`);
+            element.style.opacity = '1';
+            element.style.visibility = 'visible';
+            element.style.display = 'block';
+          } else {
+            console.log(`🎥 [RECORD-DEBUG] Hiding shape #${index} for recording (outside container)`);
+            element.style.opacity = '0';
+            element.style.visibility = 'hidden';
+            element.style.display = 'none';
+          }
+        }
+      });
+    }
 
     // Handle starting recording - for iOS add delay
     if (isIOS) {
