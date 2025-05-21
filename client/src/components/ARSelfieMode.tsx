@@ -2009,6 +2009,10 @@ export default function ARSelfieMode({
             const videoUrl = URL.createObjectURL(videoBlob);
             setRecordedVideoURL(videoUrl);
             
+            // Store the camera facing mode used for recording to help with playback
+            localStorage.setItem('ar_recording_camera_facing', cameraFacing);
+            console.log(`🎥 Stored camera facing mode: ${cameraFacing} for correct playback orientation`);
+            
             // Check if we have a thumbnail with shapes for playback
             if (!localStorage.getItem('ar_recording_thumbnail')) {
               console.log("🎥 No thumbnail found for recording playback, capturing one now");
@@ -2110,7 +2114,8 @@ export default function ARSelfieMode({
       
       // Clear the thumbnail from localStorage when discarding video
       localStorage.removeItem('ar_recording_thumbnail');
-      console.log("🎥 Cleared video thumbnail from localStorage");
+      localStorage.removeItem('ar_recording_camera_facing');
+      console.log("🎥 Cleared video thumbnail and camera orientation from localStorage");
       
       // Re-initialize camera after video reset to fix black screen
       console.log("📷 Reinitializing camera after discarding video");
@@ -2541,6 +2546,19 @@ export default function ARSelfieMode({
                   autoPlay 
                   loop 
                   className="h-full w-full object-cover"
+                  style={{ 
+                    /* Apply correct orientation based on camera mode during recording */
+                    transform: localStorage.getItem('ar_recording_camera_facing') === 'user' ? 'scaleX(-1)' : 'none' 
+                  }}
+                  onPlay={(e) => {
+                    console.log('🎥 [PLAYBACK] Video playback started with orientation:', 
+                      localStorage.getItem('ar_recording_camera_facing') === 'user' ? 'mirrored (front camera)' : 'normal (back camera)');
+                    
+                    // Make sure video fills the container
+                    if (e.currentTarget) {
+                      e.currentTarget.style.objectFit = 'cover';
+                    }
+                  }}
                 />
                 {/* Enhanced shape rendering for video playback with stronger effect */}
                 <div 
