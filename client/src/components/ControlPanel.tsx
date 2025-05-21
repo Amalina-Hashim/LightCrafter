@@ -17,7 +17,7 @@ export default function ControlPanel() {
   } = useContext(LightContext);
 
   return (
-    <div className="mt-auto z-10">
+    <div className="mt-auto z-10 pb-safe">
       {/* AR Selfie Mode */}
       {selfieMode && 
         <ARSelfieMode 

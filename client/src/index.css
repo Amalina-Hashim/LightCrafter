@@ -2,6 +2,32 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Custom utilities for handling iOS safe areas */
+@layer utilities {
+  /* Ensure content stays visible on iOS devices by adding safe area insets */
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 1.5rem);
+  }
+  
+  /* Hide scrollbars but maintain functionality */
+  .hide-scrollbar {
+    -ms-overflow-style: none; /* IE and Edge */
+    scrollbar-width: none; /* Firefox */
+  }
+  
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none; /* Chrome, Safari, Opera */
+  }
+}
+
+/* Fix for iOS height issues */
+html, body {
+  height: 100%;
+  /* Add viewport padding for mobile browsers */
+  height: -webkit-fill-available;
+  overscroll-behavior: none;
+}
+
 @layer base {
   * {
     @apply border-border;
