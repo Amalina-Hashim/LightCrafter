@@ -1042,32 +1042,25 @@ export default function ARSelfieMode({
           }
             
           case 'moon': {
-            // For the moon, we need a different approach to preserve color
-            // Draw the crescent moon directly instead of using composite operations
-            // This approach makes the color more visible in recordings
-            
-            // Define angles and radius variables in this block scope
-            const startAngle = Math.PI * 0.3;  // Starting angle
-            const endAngle = Math.PI * 1.7;    // Ending angle
-            const innerRadius = shapeSize * 0.35;
-            
+            // Updated moon to match the button icon (crescent moon)
             ctx.beginPath();
             
-            // Start with a complete circle
+            // Draw the main circle
             ctx.arc(0, 0, shapeSize / 2, 0, Math.PI * 2);
             
-            // Move to end of first arc
-            ctx.moveTo(Math.cos(endAngle) * (shapeSize / 2), Math.sin(endAngle) * (shapeSize / 2));
+            // Create the crescent effect by drawing another circle to the right
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.arc(shapeSize * 0.3, 0, shapeSize * 0.4, 0, Math.PI * 2);
             
-            // Draw the inner arc in reverse
-            ctx.arc(shapeSize * 0.15, 0, innerRadius, endAngle, startAngle, true);
-            
-            // Close the path back to outer arc
-            ctx.lineTo(Math.cos(startAngle) * (shapeSize / 2), Math.sin(startAngle) * (shapeSize / 2));
+            // Reset composite operation for outline
+            ctx.globalCompositeOperation = 'source-over';
             
             // Fill and stroke
             ctx.fill();
             ctx.stroke();
+            
+            // Reset composite operation for future shapes
+            ctx.globalCompositeOperation = 'lighter';
             break;
           }
             
@@ -1081,22 +1074,67 @@ export default function ARSelfieMode({
           }
             
           case 'lotus': {
-            // Draw a simple lotus shape with curves
-            const petalSize = shapeSize / 2;
+            // Updated lotus to match the button icon
+            // Save context for transformations
+            ctx.save();
+            
+            // Draw main lotus body
             ctx.beginPath();
             
-            // Draw 8 petals
-            for (let i = 0; i < 8; i++) {
-              const angle = (Math.PI / 4) * i;
-              const controlX = Math.cos(angle) * petalSize * 1.5;
-              const controlY = Math.sin(angle) * petalSize * 1.5;
-              
-              ctx.moveTo(0, 0);
-              ctx.quadraticCurveTo(controlX, controlY, Math.cos(angle) * petalSize, Math.sin(angle) * petalSize);
-            }
+            // Left side petal
+            ctx.moveTo(-shapeSize * 0.35, 0);
+            ctx.bezierCurveTo(
+              -shapeSize * 0.5, -shapeSize * 0.3,
+              -shapeSize * 0.15, -shapeSize * 0.4,
+              0, -shapeSize * 0.1
+            );
+            
+            // Right side petal
+            ctx.bezierCurveTo(
+              shapeSize * 0.15, -shapeSize * 0.4,
+              shapeSize * 0.5, -shapeSize * 0.3,
+              shapeSize * 0.35, 0
+            );
+            
+            // Bottom petals connecting
+            ctx.bezierCurveTo(
+              shapeSize * 0.25, shapeSize * 0.2,
+              shapeSize * 0.1, shapeSize * 0.25,
+              0, shapeSize * 0.2
+            );
+            
+            ctx.bezierCurveTo(
+              -shapeSize * 0.1, shapeSize * 0.25,
+              -shapeSize * 0.25, shapeSize * 0.2,
+              -shapeSize * 0.35, 0
+            );
             
             ctx.fill();
             ctx.stroke();
+            
+            // Add center details
+            ctx.beginPath();
+            ctx.arc(0, 0, shapeSize * 0.1, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Draw the stems
+            ctx.beginPath();
+            // Middle stem
+            ctx.moveTo(0, shapeSize * 0.2);
+            ctx.lineTo(0, shapeSize * 0.35);
+            
+            // Left stem
+            ctx.moveTo(-shapeSize * 0.15, shapeSize * 0.15);
+            ctx.lineTo(-shapeSize * 0.15, shapeSize * 0.3);
+            
+            // Right stem
+            ctx.moveTo(shapeSize * 0.15, shapeSize * 0.15);
+            ctx.lineTo(shapeSize * 0.15, shapeSize * 0.3);
+            
+            ctx.stroke();
+            
+            // Restore context
+            ctx.restore();
             break;
           }
         }
