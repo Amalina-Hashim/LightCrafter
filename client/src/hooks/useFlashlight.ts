@@ -32,8 +32,23 @@ export default function useFlashlight() {
     const checkFlashlightSupport = async () => {
       console.log("🔦 [FLASH] Checking flashlight support...");
       
+      // Detect device platform - we'll assume iOS/Android have flashlight capability
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+      const isAndroid = /Android/.test(navigator.userAgent);
+      const isMobile = isIOS || isAndroid;
+      
+      console.log(`🔦 [FLASH] Device detection: isIOS=${isIOS}, isAndroid=${isAndroid}, isMobile=${isMobile}`);
+      
+      // For mobile devices, assume flashlight is available without checking capabilities
+      // This works better for iOS since iOS often doesn't report torch capability
+      if (isMobile && navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
+        console.log("🔦 [FLASH] Mobile device detected with camera API - assuming flashlight availability");
+        setHasFlashlight(true);
+        return;
+      }
+      
+      // For non-mobile devices, do a thorough capability check
       if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
-        // Just knowing media devices exist isn't enough - let's attempt to actually access the camera
         try {
           console.log("🔦 [FLASH] MediaDevices API is available, attempting camera access test");
           const testStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
